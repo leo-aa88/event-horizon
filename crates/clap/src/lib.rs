@@ -813,6 +813,9 @@ impl PluginGuiImpl for MainThread<'_> {
 
     fn set_parent(&self, window: ClapWindow) -> Result<(), PluginError> {
         let parent = if let Some(id) = window.as_x11_handle() {
+            // The CLAP X11 handle is a C `unsigned long`: 64 bits on Linux, 32 on
+            // Windows (where this arm is never taken but still compiles).
+            #[allow(clippy::unnecessary_cast)]
             ParentWindow::X11(id as u32)
         } else if let Some(hwnd) = window.as_win32_hwnd() {
             ParentWindow::Win32(hwnd as isize)
