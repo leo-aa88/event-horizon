@@ -43,7 +43,9 @@ The MSVC build is covered by CI (next section).
 ## GitHub Actions <a id="github-actions"></a>
 
 Workflow `.github/workflows/ci.yml`, [run 48746873366](https://github.com/rawdawg-audio/event-horizon/actions/runs/48746873366) on `main`, commit `e1d5cfb` (2026-12-11, after the
-review fixes and the `windows-sys` 0.101.0 update): **both jobs green**. The first fully green run was
+review fixes and the `windows-sys` 0.101.0 update): **both jobs green**. After the repository's transfer to
+`rawdawg-audio`, [run 48867796627](https://github.com/rawdawg-audio/event-horizon/actions/runs/48867796627) on commit
+`ca972a1` was green on both jobs again (Ubuntu 220 tests, Windows 219, 0 failed). The first fully green run was
 [48721431204](https://github.com/rawdawg-audio/event-horizon/actions/runs/48721431204) on `b6b1e56`.
 
 | Job | Step | Result |

@@ -33,7 +33,7 @@ actually run on this machine.
 | CLAP adapter | DONE | `eh13_clap_abi` (12, real `clap_entry` through `dlopen`), `eh13_clap_gui` (X11 and Win32 parent) |
 | VST3 adapter | DONE | `eh13_vst3_abi` (11, real `GetPluginFactory`), `eh13_vst3_gui` (X11 and Win32 parent) |
 | Tools: render, listen, bench, soak, package, install, abi-smoke | DONE | `cargo xtask <cmd>`; outputs in `docs/verification/` |
-| CI workflow (Ubuntu 22.04 + Windows 2022) | DONE; both jobs green on `main` (`e1d5cfb`: 220 tests on Ubuntu, 219 on Windows); the Windows embedding tests run on Mesa's software OpenGL | `docs/verification/hosts-and-validators.md#github-actions` |
+| CI workflow (Ubuntu 22.04 + Windows 2022) | DONE; both jobs green on `main` (`ca972a1`, run 48867796627, the first under `rawdawg-audio`: 220 tests on Ubuntu, 219 on Windows); the Windows embedding tests run on Mesa's software OpenGL | `docs/verification/hosts-and-validators.md#github-actions` |
 | Release workflow, Dependabot, issue and PR templates, contributor and agent docs | DONE (dry run green on both platforms; v0.2.0 published 2026-12-11 by Release run 48834072142 on `d23a241`, all four jobs green) | `.github/`, `CONTRIBUTING.md`, `AGENTS.md` |
 | ADRs, README, user guide, verification docs | DONE | `docs/` |
 | Validators | DONE for clap-validator 0.4.1 and pluginval 1.0.4 (Linux and Windows); Steinberg SDK `validator` NOT RUN | `docs/verification/hosts-and-validators.md` |
