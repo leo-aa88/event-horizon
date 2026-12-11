@@ -73,9 +73,7 @@ impl SharedParams {
     }
 
     pub fn snapshot(&self) -> ParamValues {
-        ParamValues(std::array::from_fn(|i| {
-            f64::from_bits(self.values[i].load(Ordering::Relaxed))
-        }))
+        ParamValues(std::array::from_fn(|i| f64::from_bits(self.values[i].load(Ordering::Relaxed))))
     }
 }
 
@@ -192,10 +190,7 @@ pub struct RestoreMailbox {
 
 impl Default for RestoreMailbox {
     fn default() -> Self {
-        RestoreMailbox {
-            seq: AtomicU32::new(0),
-            values: std::array::from_fn(|_| AtomicU64::new(0)),
-        }
+        RestoreMailbox { seq: AtomicU32::new(0), values: std::array::from_fn(|_| AtomicU64::new(0)) }
     }
 }
 
@@ -216,9 +211,7 @@ impl RestoreMailbox {
         if s1 & 1 == 1 || s1 == *last_seen {
             return None;
         }
-        let v = ParamValues(std::array::from_fn(|i| {
-            f64::from_bits(self.values[i].load(Ordering::Relaxed))
-        }));
+        let v = ParamValues(std::array::from_fn(|i| f64::from_bits(self.values[i].load(Ordering::Relaxed))));
         if self.seq.load(Ordering::Acquire) != s1 {
             return None;
         }
@@ -280,8 +273,7 @@ impl SharedMeter {
         min(&self.wet_gain, m.wet_gain_min);
         min(&self.loop_gain, m.loop_gain_min);
         self.grains.store(m.grains, Ordering::Relaxed);
-        self.grains_skipped
-            .store(m.grains_skipped, Ordering::Relaxed);
+        self.grains_skipped.store(m.grains_skipped, Ordering::Relaxed);
         self.poison.store(m.poison_resets, Ordering::Relaxed);
         self.freeze.store(m.freeze as u8, Ordering::Relaxed);
         self.seq.fetch_add(1, Ordering::Release);
@@ -342,11 +334,7 @@ mod tests {
     fn queue_is_fifo_bounded_and_reports_full() {
         let q = EditQueue::new(8);
         assert_eq!(q.capacity(), 8);
-        let ev = |i: usize| EditEvent {
-            kind: EditKind::Value,
-            id: ParamId::Mix,
-            value: i as f64 / 100.0,
-        };
+        let ev = |i: usize| EditEvent { kind: EditKind::Value, id: ParamId::Mix, value: i as f64 / 100.0 };
         for i in 0..8 {
             assert!(q.push(ev(i)));
         }
@@ -365,11 +353,7 @@ mod tests {
             let q = q.clone();
             std::thread::spawn(move || {
                 for i in 0..total {
-                    let e = EditEvent {
-                        kind: EditKind::Value,
-                        id: ParamId::Decay,
-                        value: (i % 1000) as f64 / 1000.0,
-                    };
+                    let e = EditEvent { kind: EditKind::Value, id: ParamId::Decay, value: (i % 1000) as f64 / 1000.0 };
                     while !q.push(e) {
                         std::thread::yield_now();
                     }
@@ -379,10 +363,7 @@ mod tests {
         let mut got = 0usize;
         while got < total {
             if let Some(e) = q.pop() {
-                assert!(
-                    (e.value - (got % 1000) as f64 / 1000.0).abs() < 1e-12,
-                    "order broken at {got}"
-                );
+                assert!((e.value - (got % 1000) as f64 / 1000.0).abs() < 1e-12, "order broken at {got}");
                 got += 1;
             } else {
                 std::thread::yield_now();
@@ -441,19 +422,9 @@ mod tests {
     #[test]
     fn meter_accumulates_until_taken() {
         let m = SharedMeter::default();
-        let a = Meter {
-            peak_l: 0.5,
-            wet_gain_min: 0.7,
-            freeze: FreezeStatus::Frozen,
-            ..Default::default()
-        };
+        let a = Meter { peak_l: 0.5, wet_gain_min: 0.7, freeze: FreezeStatus::Frozen, ..Default::default() };
         m.publish(&a);
-        let b = Meter {
-            peak_l: 0.2,
-            peak_r: 0.9,
-            freeze: FreezeStatus::Frozen,
-            ..Default::default()
-        };
+        let b = Meter { peak_l: 0.2, peak_r: 0.9, freeze: FreezeStatus::Frozen, ..Default::default() };
         m.publish(&b);
         let (got, seq) = m.take();
         assert_eq!((got.peak_l, got.peak_r, got.wet_gain_min), (0.5, 0.9, 0.7));

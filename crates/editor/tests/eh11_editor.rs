@@ -5,15 +5,15 @@
 //! (`EditorUi::draw`). Meter values shown in these tests come from a real
 //! engine render, never from invented numbers.
 
+use egui::accesskit::Role;
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
 use eh_core::edit::{EditModel, SinkEvent};
 use eh_core::engine::{Engine, FreezeStatus, PrepareSpec};
 use eh_core::params::{ParamId as P, ParamValues, DESCRIPTORS};
 use eh_core::presets::FACTORY;
 use eh_core::state::PluginState;
 use eh_editor::{EditorUi, HostPort, LoopbackPort};
-use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
-use egui_kittest::Harness;
 use std::sync::{Arc, Mutex};
 
 struct Fixture {

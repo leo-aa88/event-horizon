@@ -243,14 +243,7 @@ pub static MODES: [ModeProfile; MODE_COUNT] = [
         ..BASE
     },
     // 7 Parallel Universe: two unequal, loosely coupled depths.
-    ModeProfile {
-        size_a: 0.55,
-        size_b: 1.8,
-        coupling_scale: 0.6,
-        rotation_rate: 1.5,
-        tank_pan: 0.8,
-        ..BASE
-    },
+    ModeProfile { size_a: 0.55, size_b: 1.8, coupling_scale: 0.6, rotation_rate: 1.5, tank_pan: 0.8, ..BASE },
     // 8 Singularity: spectral layer emphasized, very long smooth tail.
     ModeProfile {
         size_a: 1.4,

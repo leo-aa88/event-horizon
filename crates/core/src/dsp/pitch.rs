@@ -29,19 +29,11 @@ impl PitchCtl {
     /// `semitones` may be fractional; `window_s` is clamped to the supported
     /// range.
     pub fn new(semitones: f32, window_s: f32, sample_rate: f32) -> Self {
-        let st = if semitones.is_finite() {
-            semitones.clamp(-24.0, 24.0)
-        } else {
-            0.0
-        };
+        let st = if semitones.is_finite() { semitones.clamp(-24.0, 24.0) } else { 0.0 };
         let ratio = 2.0f64.powf(st as f64 / 12.0);
         let w = window_s.max(MIN_WINDOW_S).min(MAX_WINDOW_S) * sample_rate;
         let cutoff = (0.42 * sample_rate / ratio.max(1.0) as f32).min(18_000.0);
-        PitchCtl {
-            phase_inc: (1.0 - ratio) / w as f64,
-            window: w,
-            lp: SvfCoefs::new(cutoff, std::f32::consts::FRAC_1_SQRT_2, sample_rate),
-        }
+        PitchCtl { phase_inc: (1.0 - ratio) / w as f64, window: w, lp: SvfCoefs::new(cutoff, std::f32::consts::FRAC_1_SQRT_2, sample_rate) }
     }
 }
 
@@ -60,12 +52,7 @@ impl PitchShifter {
     pub fn new(sample_rate: f32, phase: f64) -> Self {
         let cap = (MAX_WINDOW_S * sample_rate) as usize + 16;
         let start_phase = phase.rem_euclid(1.0);
-        PitchShifter {
-            ring: Ring::new(cap),
-            lp: [Svf::default(); 2],
-            phase: start_phase,
-            start_phase,
-        }
+        PitchShifter { ring: Ring::new(cap), lp: [Svf::default(); 2], phase: start_phase, start_phase }
     }
 
     pub fn bytes(&self) -> usize {
@@ -121,30 +108,18 @@ mod tests {
         let ctl = PitchCtl::new(semitones, 0.06, fs);
         let hann = HannTable::new();
         let mut s = PitchShifter::new(fs, 0.0);
-        (0..96_000)
-            .map(|n| s.process((2.0 * PI * freq * n as f32 / fs).sin(), &ctl, &hann))
-            .skip(9600)
-            .collect()
+        (0..96_000).map(|n| s.process((2.0 * PI * freq * n as f32 / fs).sin(), &ctl, &hann)).skip(9600).collect()
     }
 
     #[test]
     fn shifts_up_down_and_fractionally() {
         let fs = 48_000.0;
-        for (st, f) in [
-            (12.0f32, 440.0f32),
-            (-12.0, 880.0),
-            (7.0, 440.0),
-            (-5.5, 660.0),
-            (0.0, 500.0),
-        ] {
+        for (st, f) in [(12.0f32, 440.0f32), (-12.0, 880.0), (7.0, 440.0), (-5.5, 660.0), (0.0, 500.0)] {
             let out = run(st, f);
             let want = f * 2.0f32.powf(st / 12.0);
             let got = zero_cross_hz(&out, fs);
             let cents = 1200.0 * (got / want).log2();
-            assert!(
-                cents.abs() < 30.0,
-                "st={st} want={want} got={got} cents={cents}"
-            );
+            assert!(cents.abs() < 30.0, "st={st} want={want} got={got} cents={cents}");
         }
     }
 
@@ -163,12 +138,7 @@ mod tests {
         let fs = 48_000.0;
         let hann = HannTable::new();
         let mut s = PitchShifter::new(fs, 0.3);
-        for (st, win) in [
-            (f32::NAN, 0.05),
-            (1.0e9, 0.0),
-            (-1.0e9, 9.0),
-            (24.0, f32::NAN),
-        ] {
+        for (st, win) in [(f32::NAN, 0.05), (1.0e9, 0.0), (-1.0e9, 9.0), (24.0, f32::NAN)] {
             let ctl = PitchCtl::new(st, win, fs);
             for n in 0..5000 {
                 let y = s.process(if n % 7 == 0 { 1.0 } else { -1.0 }, &ctl, &hann);

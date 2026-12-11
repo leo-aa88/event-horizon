@@ -5,8 +5,8 @@ use crate::ui::EditorUi;
 use baseview::dpi::{LogicalSize, PhysicalSize, Size};
 use baseview::host::{Host, HostCallbacks, HostMainThreadCaller};
 use baseview::{HandlerError, Window, WindowSize};
-use eh_core::edit::EditModel;
 use egui_baseview::{EguiWindow, EguiWindowSettings};
+use eh_core::edit::EditModel;
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 use std::num::{NonZeroIsize, NonZeroU32};
 use std::sync::{Arc, Mutex};
@@ -119,11 +119,13 @@ pub struct EditorWindow {
 }
 
 impl EditorWindow {
-    /// Creates the editor as a child of `parent` and shows it. `size` is in
-    /// physical pixels.
+    /// Creates the editor as a child of `parent`. `size` is in physical
+    /// pixels. The window is shown immediately when `visible` is set;
+    /// otherwise call [`show`](Self::show).
     pub fn open(
         parent: ParentWindow,
         size: (u32, u32),
+        visible: bool,
         fallback_scale: Option<f64>,
         port: Arc<dyn HostPort>,
         model: Arc<Mutex<EditModel>>,
@@ -146,7 +148,9 @@ impl EditorWindow {
         host = host.with_callbacks(Callbacks { resize: hooks.request_resize, destroyed: hooks.destroyed });
         let app = App { ui: EditorUi::new(), port, model };
         let window = EguiWindow::create_with_host(settings, app, Some(host)).map_err(|e| e.to_string())?;
-        window.show().map_err(|e| e.to_string())?;
+        if visible {
+            window.show().map_err(|e| e.to_string())?;
+        }
         Ok(EditorWindow { window: Some(window) })
     }
 

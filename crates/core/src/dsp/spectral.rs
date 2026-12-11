@@ -64,10 +64,7 @@ pub struct SpectralCtl {
 
 impl Default for SpectralCtl {
     fn default() -> Self {
-        SpectralCtl {
-            retain: [0.5; 4],
-            jitter: 0.0,
-        }
+        SpectralCtl { retain: [0.5; 4], jitter: 0.0 }
     }
 }
 
@@ -193,11 +190,7 @@ pub struct Spectral {
 
 impl std::fmt::Debug for Spectral {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Spectral")
-            .field("n", &self.n)
-            .field("hop", &self.hop)
-            .field("state", &self.state)
-            .finish()
+        f.debug_struct("Spectral").field("n", &self.n).field("hop", &self.hop).field("state", &self.state).finish()
     }
 }
 
@@ -225,9 +218,7 @@ impl Spectral {
         let mut planner = RealFftPlanner::<f32>::new();
         let fft = planner.plan_fft_forward(n);
         let ifft = planner.plan_fft_inverse(n);
-        let window: Vec<f32> = (0..n)
-            .map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos()) as f32)
-            .collect();
+        let window: Vec<f32> = (0..n).map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos()) as f32).collect();
         let band_of_bin: Vec<u8> = (0..bins)
             .map(|k| {
                 let f = k as f32 * sample_rate / n as f32;
@@ -391,18 +382,10 @@ impl Spectral {
             _ => false,
         };
         let frozen = self.state == FreezeState::Frozen;
-        let jitter = if ctl.jitter.is_finite() {
-            ctl.jitter.clamp(0.0, 0.5)
-        } else {
-            0.0
-        };
+        let jitter = if ctl.jitter.is_finite() { ctl.jitter.clamp(0.0, 0.5) } else { 0.0 };
         let mut retain = [0.0f32; 4];
         for (dst, src) in retain.iter_mut().zip(ctl.retain.iter()) {
-            *dst = if src.is_finite() {
-                src.clamp(0.0, 0.99995)
-            } else {
-                0.0
-            };
+            *dst = if src.is_finite() { src.clamp(0.0, 0.99995) } else { 0.0 };
         }
 
         let scale = 1.0 / (n as f32 * 1.5);
@@ -417,28 +400,18 @@ impl Spectral {
                 self.time[split + i] = v * self.window[split + i];
             }
             // Lengths are fixed at construction, so this cannot fail.
-            let _ =
-                self.fft
-                    .process_with_scratch(&mut self.time, &mut self.spec, &mut self.scratch_f);
+            let _ = self.fft.process_with_scratch(&mut self.time, &mut self.spec, &mut self.scratch_f);
 
             if capture {
                 for k in 0..bins {
                     let x = self.spec[k];
                     let m = (x.re * x.re + x.im * x.im).sqrt();
                     c.mag[k] = m;
-                    c.z[k] = if m > 1.0e-12 {
-                        C::new(x.re / m, x.im / m)
-                    } else {
-                        C::new(1.0, 0.0)
-                    };
+                    c.z[k] = if m > 1.0e-12 { C::new(x.re / m, x.im / m) } else { C::new(1.0, 0.0) };
                     let pr = c.prev[k];
                     let d = C::new(x.re * pr.re + x.im * pr.im, x.im * pr.re - x.re * pr.im);
                     let dm = (d.re * d.re + d.im * d.im).sqrt();
-                    c.rot[k] = if dm > 1.0e-18 {
-                        C::new(d.re / dm, d.im / dm)
-                    } else {
-                        default_rot(k)
-                    };
+                    c.rot[k] = if dm > 1.0e-18 { C::new(d.re / dm, d.im / dm) } else { default_rot(k) };
                 }
             } else if !frozen {
                 for k in 0..bins {
@@ -510,10 +483,7 @@ impl Spectral {
                     let dm = (d.re * d.re + d.im * d.im).sqrt();
                     if dm > 1.0e-14 {
                         let rel = C::new(d.re / dm, d.im / dm);
-                        c.z[k] = C::new(
-                            zp.re * rel.re - zp.im * rel.im,
-                            zp.re * rel.im + zp.im * rel.re,
-                        );
+                        c.z[k] = C::new(zp.re * rel.re - zp.im * rel.im, zp.re * rel.im + zp.im * rel.re);
                         done = true;
                     }
                 }
@@ -534,9 +504,7 @@ impl Spectral {
             }
             self.spec[0].im = 0.0;
             self.spec[bins - 1].im = 0.0;
-            let _ =
-                self.ifft
-                    .process_with_scratch(&mut self.spec, &mut self.time, &mut self.scratch_i);
+            let _ = self.ifft.process_with_scratch(&mut self.spec, &mut self.time, &mut self.scratch_i);
 
             let (head, tail) = c.ola.split_at_mut(pos);
             for (i, o) in tail.iter_mut().enumerate() {
@@ -597,10 +565,7 @@ mod tests {
     fn freeze_holds_pitch_and_level_then_ignores_new_input() {
         let fs = 48_000.0;
         let mut s = Spectral::new(fs, 1);
-        let ctl = SpectralCtl {
-            retain: [0.5; 4],
-            jitter: 0.0,
-        };
+        let ctl = SpectralCtl { retain: [0.5; 4], jitter: 0.0 };
         let tone = |n: usize, f: f32| 0.5 * (2.0 * PI * f * n as f32 / fs).sin();
         for n in 0..24_000 {
             s.process(tone(n, 660.0), tone(n, 660.0), &ctl);
@@ -641,15 +606,10 @@ mod tests {
     fn frozen_level_is_stable_under_phase_diffusion() {
         let fs = 48_000.0;
         let mut s = Spectral::new(fs, 3);
-        let ctl = SpectralCtl {
-            retain: [0.5; 4],
-            jitter: 0.32,
-        };
+        let ctl = SpectralCtl { retain: [0.5; 4], jitter: 0.32 };
         let mut rng = Rng::new(9);
         let sig = |n: usize, rng: &mut Rng| {
-            0.3 * (2.0 * PI * 440.0 * n as f32 / fs).sin()
-                + 0.2 * (2.0 * PI * 1870.0 * n as f32 / fs).sin()
-                + 0.05 * rng.bipolar()
+            0.3 * (2.0 * PI * 440.0 * n as f32 / fs).sin() + 0.2 * (2.0 * PI * 1870.0 * n as f32 / fs).sin() + 0.05 * rng.bipolar()
         };
         for n in 0..24_000 {
             let x = sig(n, &mut rng);
@@ -705,10 +665,7 @@ mod tests {
     #[test]
     fn release_decays_and_clear_silences_and_rearms() {
         let fs = 48_000.0;
-        let ctl = SpectralCtl {
-            retain: [0.6; 4],
-            jitter: 0.1,
-        };
+        let ctl = SpectralCtl { retain: [0.6; 4], jitter: 0.1 };
         let mut s = Spectral::new(fs, 1);
         for n in 0..24_000 {
             s.process((n as f32 * 0.07).sin(), (n as f32 * 0.05).sin(), &ctl);
@@ -743,10 +700,7 @@ mod tests {
     #[test]
     fn live_layer_follows_input_level_and_stereo() {
         let fs = 48_000.0;
-        let ctl = SpectralCtl {
-            retain: [0.3; 4],
-            jitter: 0.0,
-        };
+        let ctl = SpectralCtl { retain: [0.3; 4], jitter: 0.0 };
         let mut s = Spectral::new(fs, 1);
         let mut l = Vec::new();
         let mut r = Vec::new();
@@ -766,10 +720,7 @@ mod tests {
     #[test]
     fn hostile_control_is_sanitized() {
         let mut s = Spectral::new(48_000.0, 1);
-        let ctl = SpectralCtl {
-            retain: [f32::NAN, 5.0, -3.0, f32::INFINITY],
-            jitter: f32::NAN,
-        };
+        let ctl = SpectralCtl { retain: [f32::NAN, 5.0, -3.0, f32::INFINITY], jitter: f32::NAN };
         for n in 0..20_000 {
             let (l, r) = s.process((n as f32 * 0.3).sin(), 1.0, &ctl);
             assert!(l.is_finite() && r.is_finite() && l.abs() < 8.0 && r.abs() < 8.0);

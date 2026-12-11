@@ -68,11 +68,7 @@ pub fn tone_level(x: &[f32], freq: f32, sample_rate: f32) -> f32 {
 /// `x` (zero padded if shorter than 1024). Returns `(bin_hz, magnitudes)`.
 pub fn spectrum(x: &[f32], sample_rate: f32) -> (f32, Vec<f32>) {
     let n = x.len().max(1024).next_power_of_two();
-    let n = if n > x.len() && x.len() >= 1024 {
-        n / 2
-    } else {
-        n
-    };
+    let n = if n > x.len() && x.len() >= 1024 { n / 2 } else { n };
     let mut buf = vec![0.0f32; n];
     let take = x.len().min(n);
     for i in 0..take {
@@ -84,10 +80,7 @@ pub fn spectrum(x: &[f32], sample_rate: f32) -> (f32, Vec<f32>) {
     let mut out = fft.make_output_vec();
     fft.process(&mut buf, &mut out).expect("fft lengths match");
     let scale = 4.0 / take as f32;
-    (
-        sample_rate / n as f32,
-        out.iter().map(|c| c.norm() * scale).collect(),
-    )
+    (sample_rate / n as f32, out.iter().map(|c| c.norm() * scale).collect())
 }
 
 /// Frequency (Hz) of the strongest spectral peak inside `[lo, hi]`, refined
@@ -102,17 +95,9 @@ pub fn peak_in_band(x: &[f32], sample_rate: f32, lo: f32, hi: f32) -> (f32, f32)
             best = k;
         }
     }
-    let (l, c, r) = (
-        mag[best - 1].max(1e-20).ln(),
-        mag[best].max(1e-20).ln(),
-        mag[best + 1].max(1e-20).ln(),
-    );
+    let (l, c, r) = (mag[best - 1].max(1e-20).ln(), mag[best].max(1e-20).ln(), mag[best + 1].max(1e-20).ln());
     let denom = l - 2.0 * c + r;
-    let off = if denom.abs() > 1e-12 {
-        0.5 * (l - r) / denom
-    } else {
-        0.0
-    };
+    let off = if denom.abs() > 1e-12 { 0.5 * (l - r) / denom } else { 0.0 };
     ((best as f32 + off.clamp(-0.5, 0.5)) * bin, mag[best])
 }
 
@@ -201,10 +186,7 @@ pub struct Stereo {
 
 impl Stereo {
     pub fn silence(n: usize) -> Self {
-        Stereo {
-            l: vec![0.0; n],
-            r: vec![0.0; n],
-        }
+        Stereo { l: vec![0.0; n], r: vec![0.0; n] }
     }
 
     pub fn len(&self) -> usize {
@@ -217,10 +199,7 @@ impl Stereo {
 
     /// Slice of both channels.
     pub fn slice(&self, range: std::ops::Range<usize>) -> Stereo {
-        Stereo {
-            l: self.l[range.clone()].to_vec(),
-            r: self.r[range].to_vec(),
-        }
+        Stereo { l: self.l[range.clone()].to_vec(), r: self.r[range].to_vec() }
     }
 
     pub fn peak(&self) -> f32 {
@@ -237,11 +216,7 @@ impl Stereo {
 
     /// Largest absolute sample difference to another buffer.
     pub fn max_diff(&self, other: &Stereo) -> f32 {
-        let d = |a: &[f32], b: &[f32]| {
-            a.iter()
-                .zip(b.iter())
-                .fold(0.0f32, |m, (x, y)| m.max((x - y).abs()))
-        };
+        let d = |a: &[f32], b: &[f32]| a.iter().zip(b.iter()).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()));
         d(&self.l, &other.l).max(d(&self.r, &other.r))
     }
 }
@@ -258,12 +233,7 @@ pub struct TimedEvent {
 /// Renders `input` through `engine`, splitting the stream into blocks of the
 /// given sizes (cycled) and applying each event at its exact sample.
 /// Events must be sorted by `at`.
-pub fn render_with(
-    engine: &mut Engine,
-    input: &Stereo,
-    events: &[TimedEvent],
-    blocks: &[usize],
-) -> Stereo {
+pub fn render_with(engine: &mut Engine, input: &Stereo, events: &[TimedEvent], blocks: &[usize]) -> Stereo {
     let mut out = input.clone();
     let n = out.len();
     let mut pos = 0;
@@ -279,11 +249,7 @@ pub fn render_with(
                 engine.set_param(events[ev].id, events[ev].value);
                 ev += 1;
             }
-            let next = if ev < events.len() {
-                events[ev].at.min(end)
-            } else {
-                end
-            };
+            let next = if ev < events.len() { events[ev].at.min(end) } else { end };
             let (l, r) = (&mut out.l[cur..next], &mut out.r[cur..next]);
             engine.process(l, r);
             cur = next;
@@ -295,14 +261,7 @@ pub fn render_with(
 
 /// Convenience: fresh engine at `sample_rate`, one block size, no events.
 pub fn render(values: &ParamValues, sample_rate: f64, input: &Stereo) -> Stereo {
-    let mut e = Engine::new(
-        PrepareSpec {
-            sample_rate,
-            max_block: 1024,
-        },
-        values,
-    )
-    .expect("valid spec");
+    let mut e = Engine::new(PrepareSpec { sample_rate, max_block: 1024 }, values).expect("valid spec");
     render_with(&mut e, input, &[], &[256])
 }
 
@@ -322,13 +281,7 @@ pub mod signals {
     use std::f32::consts::TAU;
 
     /// Sine burst with a short raised-cosine fade at both ends, then silence.
-    pub fn sine_burst(
-        freq: f32,
-        sample_rate: f32,
-        burst_s: f32,
-        total_s: f32,
-        level: f32,
-    ) -> Stereo {
+    pub fn sine_burst(freq: f32, sample_rate: f32, burst_s: f32, total_s: f32, level: f32) -> Stereo {
         let n = (total_s * sample_rate) as usize;
         let b = ((burst_s * sample_rate) as usize).min(n);
         let fade = ((0.005 * sample_rate) as usize).max(1);
@@ -350,13 +303,7 @@ pub mod signals {
 
     /// Band-limited-ish sawtooth chord (naive saws through a one-pole
     /// low-pass), slightly different voicing per side, then silence.
-    pub fn synth_chord(
-        notes: &[f32],
-        sample_rate: f32,
-        hold_s: f32,
-        total_s: f32,
-        level: f32,
-    ) -> Stereo {
+    pub fn synth_chord(notes: &[f32], sample_rate: f32, hold_s: f32, total_s: f32, level: f32) -> Stereo {
         let n = (total_s * sample_rate) as usize;
         let hold = ((hold_s * sample_rate) as usize).min(n);
         let attack = (0.02 * sample_rate) as usize;
@@ -375,9 +322,7 @@ pub mod signals {
             for (c, side) in lp.iter_mut().enumerate() {
                 let mut v = 0.0;
                 for (j, note) in notes.iter().enumerate() {
-                    let f = 440.0
-                        * 2.0f32.powf((note - 69.0) / 12.0)
-                        * (1.0 + 0.0015 * (c as f32 - 0.5) * (j as f32 + 1.0));
+                    let f = 440.0 * 2.0f32.powf((note - 69.0) / 12.0) * (1.0 + 0.0015 * (c as f32 - 0.5) * (j as f32 + 1.0));
                     let ph = (f * i as f32 / sample_rate).fract();
                     v += 2.0 * ph - 1.0;
                 }
@@ -402,8 +347,7 @@ pub mod signals {
             let t = i as f32 / sample_rate;
             let mut v = 0.0;
             for h in 1..=8 {
-                v +=
-                    (TAU * f * h as f32 * t).sin() * (-t * (3.0 + 2.5 * h as f32)).exp() / h as f32;
+                v += (TAU * f * h as f32 * t).sin() * (-t * (3.0 + 2.5 * h as f32)).exp() / h as f32;
             }
             let v = v * level * 0.6 * (1.0 - (-t * 800.0).exp());
             s.l[i] = v;
@@ -427,13 +371,7 @@ pub mod signals {
     }
 
     /// Stereo white noise for `burst_s`, then silence.
-    pub fn noise_burst(
-        sample_rate: f32,
-        burst_s: f32,
-        total_s: f32,
-        level: f32,
-        seed: u64,
-    ) -> Stereo {
+    pub fn noise_burst(sample_rate: f32, burst_s: f32, total_s: f32, level: f32, seed: u64) -> Stereo {
         let n = (total_s * sample_rate) as usize;
         let b = ((burst_s * sample_rate) as usize).min(n);
         let mut s = Stereo::silence(n);
@@ -455,9 +393,7 @@ mod tests {
         let fs = 48_000.0;
         let t60 = 1.5f32;
         let mut rng = Rng::new(1);
-        let ir: Vec<f32> = (0..(fs as usize * 4))
-            .map(|i| rng.bipolar() * 10.0f32.powf(-3.0 * i as f32 / (t60 * fs)))
-            .collect();
+        let ir: Vec<f32> = (0..(fs as usize * 4)).map(|i| rng.bipolar() * 10.0f32.powf(-3.0 * i as f32 / (t60 * fs))).collect();
         let got = rt60(&ir, fs).unwrap();
         assert!((got / t60 - 1.0).abs() < 0.05, "{got}");
         assert_eq!(rt60(&[0.0; 100], fs), None);
@@ -466,9 +402,7 @@ mod tests {
     #[test]
     fn spectral_helpers_find_a_tone() {
         let fs = 48_000.0;
-        let x: Vec<f32> = (0..32_768)
-            .map(|i| 0.5 * (std::f32::consts::TAU * 1234.5 * i as f32 / fs).sin())
-            .collect();
+        let x: Vec<f32> = (0..32_768).map(|i| 0.5 * (std::f32::consts::TAU * 1234.5 * i as f32 / fs).sin()).collect();
         let (f, m) = peak_in_band(&x, fs, 100.0, 10_000.0);
         assert!((f - 1234.5).abs() < 1.0, "{f}");
         assert!((m - 0.5).abs() < 0.05, "{m}");

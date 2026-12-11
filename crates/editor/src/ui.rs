@@ -7,11 +7,11 @@
 use crate::library::{self, LibraryError};
 use crate::port::{HostPort, PortSink};
 use crate::theme;
+use egui::{Color32, Rect, Sense, Stroke, Vec2};
 use eh_core::edit::{EditModel, UndoOutcome};
 use eh_core::engine::{FreezeStatus, Meter};
 use eh_core::params::{Group, ParamId, DESCRIPTORS, MODE_NAMES};
 use eh_core::presets::FACTORY;
-use egui::{Color32, Rect, Sense, Stroke, Vec2};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -261,9 +261,8 @@ impl EditorUi {
         let d = id.desc();
         ui.horizontal(|ui| {
             let mut locked = model.is_locked(id);
-            let lock = ui
-                .add(egui::Checkbox::without_text(&mut locked))
-                .on_hover_text("Locked: Mutate and Morph leave this control alone.");
+            let lock =
+                ui.add(egui::Checkbox::without_text(&mut locked)).on_hover_text("Locked: Mutate and Morph leave this control alone.");
             lock.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, locked, format!("Lock {}", d.label)));
             if lock.changed() {
                 model.set_lock(id, locked);
@@ -362,14 +361,17 @@ impl EditorUi {
         if telemetry && self.meter_live() {
             let gr = db(self.hold_gr);
             let colour = if gr < -0.5 { theme::WARN } else { theme::DIM };
-            ui.label(egui::RichText::new(format!("Protection: {gr:.1} dB   Grains: {}", self.meter.grains)).color(colour).monospace().small())
-                .on_hover_text("Gain reduction applied by the safety limiters. 0.0 dB means they are idle.");
+            ui.label(
+                egui::RichText::new(format!("Protection: {gr:.1} dB   Grains: {}", self.meter.grains)).color(colour).monospace().small(),
+            )
+            .on_hover_text("Gain reduction applied by the safety limiters. 0.0 dB means they are idle.");
         }
     }
 
     fn mutate(&mut self, ui: &mut egui::Ui, port: &dyn HostPort, model: &mut EditModel) {
         ui.horizontal(|ui| {
-            if ui.add(egui::Button::new(egui::RichText::new("MUTATE").strong()).min_size(Vec2::new(80.0, 24.0)))
+            if ui
+                .add(egui::Button::new(egui::RichText::new("MUTATE").strong()).min_size(Vec2::new(80.0, 24.0)))
                 .on_hover_text("Nudges every unlocked control. Same seed, same sequence. One Undo step.")
                 .clicked()
             {
@@ -435,13 +437,7 @@ impl EditorUi {
             painter.text(align.pos_in_rect(&rect.shrink(4.0)), *align, *name, font.clone(), colour);
         }
         if !ready {
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "Capture all four\ncorners to morph",
-                font,
-                theme::DIM,
-            );
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, "Capture all four\ncorners to morph", font, theme::DIM);
             self.morphing = false;
             return;
         }
@@ -511,9 +507,8 @@ impl EditorUi {
         };
         ui.horizontal(|ui| {
             let label = ui.label("Save as");
-            let edit = ui
-                .add(egui::TextEdit::singleline(&mut self.save_name).desired_width(160.0).hint_text("preset name"))
-                .labelled_by(label.id);
+            let edit =
+                ui.add(egui::TextEdit::singleline(&mut self.save_name).desired_width(160.0).hint_text("preset name")).labelled_by(label.id);
             if edit.changed() {
                 self.confirm_overwrite = false;
             }

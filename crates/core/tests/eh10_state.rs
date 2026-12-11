@@ -28,12 +28,7 @@ fn elaborate_state() -> PluginState {
     assert!(m.morph_begin(&mut sink));
     m.morph_drag(0.3, 0.8, &mut sink);
     m.morph_end(&mut sink);
-    m.set_param(
-        "Seed",
-        P::Seed,
-        P::Seed.desc().to_normalized(4242.0),
-        &mut sink,
-    );
+    m.set_param("Seed", P::Seed, P::Seed.desc().to_normalized(4242.0), &mut sink);
     m.set_advanced(true);
     m.state().clone()
 }
@@ -46,12 +41,7 @@ fn state_roundtrip_restores_every_control_and_the_same_sound() {
     assert_eq!(restored, original);
     for id in P::ALL {
         assert_eq!(restored.params.get(id), original.params.get(id), "{:?}", id);
-        assert_eq!(
-            restored.locks[id.index()],
-            original.locks[id.index()],
-            "lock {:?}",
-            id
-        );
+        assert_eq!(restored.locks[id.index()], original.locks[id.index()], "lock {:?}", id);
     }
     assert_eq!(restored.params.plain(P::Seed), 4242.0);
     assert_eq!(restored.mutation_seed, 31_337);
@@ -99,26 +89,10 @@ fn rejected_documents_leave_the_current_patch_untouched() {
     let text = String::from_utf8(good.clone()).unwrap();
     let bad: Vec<(Vec<u8>, &str)> = vec![
         (b"garbage".to_vec(), "malformed"),
-        (
-            text.replace("\"version\": 1", "\"version\": 99")
-                .into_bytes(),
-            "future version",
-        ),
-        (
-            text.replace("event-horizon-state", "some-other-plugin-state")
-                .into_bytes(),
-            "wrong type",
-        ),
-        (
-            text.replace(eh_core::CLAP_ID, "com.example.other")
-                .into_bytes(),
-            "wrong plugin",
-        ),
-        (
-            text.replace("\"decay\": ", "\"decay\": \"x\", \"was\": ")
-                .into_bytes(),
-            "wrong field type",
-        ),
+        (text.replace("\"version\": 1", "\"version\": 99").into_bytes(), "future version"),
+        (text.replace("event-horizon-state", "some-other-plugin-state").into_bytes(), "wrong type"),
+        (text.replace(eh_core::CLAP_ID, "com.example.other").into_bytes(), "wrong plugin"),
+        (text.replace("\"decay\": ", "\"decay\": \"x\", \"was\": ").into_bytes(), "wrong field type"),
         (good[..good.len() / 2].to_vec(), "truncated"),
         (vec![b' '; eh_core::state::MAX_STATE_BYTES + 1], "oversized"),
     ];
@@ -137,10 +111,7 @@ fn rejected_documents_leave_the_current_patch_untouched() {
         }
         assert_eq!(live, current, "{what}: live state changed");
     }
-    assert!(matches!(
-        PluginState::from_bytes(b"{}"),
-        Err(StateError::WrongFormat)
-    ));
+    assert!(matches!(PluginState::from_bytes(b"{}"), Err(StateError::WrongFormat)));
 }
 
 #[test]
@@ -162,14 +133,8 @@ fn preset_file_roundtrip_reproduces_the_sound_and_wrong_types_are_refused() {
     assert_same(&a, &b, "render from imported preset");
 
     // A host state blob is not a preset, and the other way round.
-    assert_eq!(
-        Preset::from_bytes(&model.state().to_bytes()).unwrap_err(),
-        StateError::WrongFormat
-    );
-    assert_eq!(
-        PluginState::from_bytes(&bytes).unwrap_err(),
-        StateError::WrongFormat
-    );
+    assert_eq!(Preset::from_bytes(&model.state().to_bytes()).unwrap_err(), StateError::WrongFormat);
+    assert_eq!(PluginState::from_bytes(&bytes).unwrap_err(), StateError::WrongFormat);
     // A failed import changes nothing.
     let before = target.state().clone();
     assert!(Preset::from_bytes(b"{\"format\":\"event-horizon-preset\"}").is_err());

@@ -179,20 +179,13 @@ impl GrainCloud {
         let cap = self.hist[0].max_delay() as f64 - 4.0;
         let jitter = ctl.jitter.clamp(0.0, 1.0);
 
-        let dur_s =
-            (ctl.dur_s * (1.0 + 0.6 * jitter * self.rng.bipolar())).clamp(MIN_GRAIN_S, MAX_GRAIN_S);
+        let dur_s = (ctl.dur_s * (1.0 + 0.6 * jitter * self.rng.bipolar())).clamp(MIN_GRAIN_S, MAX_GRAIN_S);
         let mut dur = (dur_s * fs).max(16.0) as f64;
         let reverse = self.rng.uniform() < ctl.reverse;
-        let base = if self.rng.uniform() < ctl.alt_prob {
-            ctl.alt_speed
-        } else {
-            ctl.speed
-        };
-        let speed = (base * 2.0f32.powf(ctl.detune * self.rng.bipolar()))
-            .clamp(MIN_SPEED, MAX_SPEED) as f64;
-        let lookback = (ctl.lookback_s * (1.0 + 0.7 * jitter * self.rng.bipolar()))
-            .clamp(MIN_LOOKBACK_S, MAX_LOOKBACK_S) as f64
-            * fs as f64;
+        let base = if self.rng.uniform() < ctl.alt_prob { ctl.alt_speed } else { ctl.speed };
+        let speed = (base * 2.0f32.powf(ctl.detune * self.rng.bipolar())).clamp(MIN_SPEED, MAX_SPEED) as f64;
+        let lookback =
+            (ctl.lookback_s * (1.0 + 0.7 * jitter * self.rng.bipolar())).clamp(MIN_LOOKBACK_S, MAX_LOOKBACK_S) as f64 * fs as f64;
 
         // delay(t) = start + delay_inc * t must stay inside [3, cap].
         let delay_inc = if reverse { 1.0 + speed } else { 1.0 - speed };
@@ -249,8 +242,7 @@ impl GrainCloud {
                 self.spawn(ctl);
                 let rate = ctl.rate_hz.min(MAX_RATE_HZ);
                 let j = 1.0 + 0.9 * ctl.jitter.clamp(0.0, 1.0) * self.rng.bipolar();
-                self.countdown +=
-                    (self.sample_rate / rate * j).max(self.sample_rate / MAX_RATE_HZ * 0.5);
+                self.countdown += (self.sample_rate / rate * j).max(self.sample_rate / MAX_RATE_HZ * 0.5);
             }
         } else {
             self.countdown = 0.0;
@@ -268,11 +260,7 @@ impl GrainCloud {
                 continue;
             }
             let p = g.phase;
-            let warped = if p < g.skew {
-                0.5 * p / g.skew
-            } else {
-                0.5 + 0.5 * (p - g.skew) / (1.0 - g.skew)
-            };
+            let warped = if p < g.skew { 0.5 * p / g.skew } else { 0.5 + 0.5 * (p - g.skew) / (1.0 - g.skew) };
             let w = hann.get(warped);
             let s = self.hist[g.src as usize].read_cubic(g.delay) * w;
             out.bus[g.bus as usize] += s;
@@ -380,18 +368,8 @@ mod tests {
     fn reverse_grain_plays_history_backwards() {
         let fs = 48_000.0;
         let hann = HannTable::new();
-        let ctl = GrainCtl {
-            rate_hz: 4.0,
-            dur_s: 0.1,
-            jitter: 0.0,
-            reverse: 1.0,
-            lookback_s: 0.1,
-            ..GrainCtl::default()
-        };
-        let fwd = GrainCtl {
-            reverse: 0.0,
-            ..ctl
-        };
+        let ctl = GrainCtl { rate_hz: 4.0, dur_s: 0.1, jitter: 0.0, reverse: 1.0, lookback_s: 0.1, ..GrainCtl::default() };
+        let fwd = GrainCtl { reverse: 0.0, ..ctl };
         // A rising ramp in the history: with the window divided out, a
         // forward grain must rise and a reverse grain must fall.
         let slope = |ctl: &GrainCtl| {
@@ -400,12 +378,7 @@ mod tests {
             let mut prev = None::<f32>;
             for n in 0..(fs as usize) {
                 let x = n as f32 / fs;
-                let pre = c
-                    .grains
-                    .iter()
-                    .filter(|g| g.active)
-                    .map(|g| g.phase)
-                    .collect::<Vec<_>>();
+                let pre = c.grains.iter().filter(|g| g.active).map(|g| g.phase).collect::<Vec<_>>();
                 let o = c.process(x, x, ctl, &hann);
                 match pre.as_slice() {
                     [p] if *p > 0.3 && *p < 0.7 => {
@@ -432,9 +405,7 @@ mod tests {
         let render = |seed| {
             let mut c = GrainCloud::new(fs, seed);
             let mut rng = Rng::new(77);
-            (0..20_000)
-                .map(|_| c.process(rng.bipolar(), rng.bipolar(), &ctl, &hann).tap_l)
-                .collect::<Vec<_>>()
+            (0..20_000).map(|_| c.process(rng.bipolar(), rng.bipolar(), &ctl, &hann).tap_l).collect::<Vec<_>>()
         };
         assert_eq!(render(5), render(5));
         assert_ne!(render(5), render(6));

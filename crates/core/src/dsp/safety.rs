@@ -55,17 +55,9 @@ impl LoopLimiter {
     #[inline]
     pub fn process(&mut self, mean_sq: f32) -> f32 {
         let ms = if mean_sq.is_finite() { mean_sq } else { 1.0e12 };
-        let c = if ms > self.env {
-            self.attack
-        } else {
-            self.release
-        };
+        let c = if ms > self.env { self.attack } else { self.release };
         self.env += (ms - self.env) * c;
-        let want = if self.env > self.threshold_sq {
-            (self.threshold_sq / self.env).sqrt()
-        } else {
-            1.0
-        };
+        let want = if self.env > self.threshold_sq { (self.threshold_sq / self.env).sqrt() } else { 1.0 };
         if want < self.gain {
             self.gain = want;
         } else {
@@ -93,11 +85,7 @@ pub struct WetLimiter {
 
 impl WetLimiter {
     pub fn new(sample_rate: f32, ceiling: f32) -> Self {
-        WetLimiter {
-            gain: 1.0,
-            release: 1.0 - (-1.0 / (0.120 * sample_rate)).exp(),
-            ceiling,
-        }
+        WetLimiter { gain: 1.0, release: 1.0 - (-1.0 / (0.120 * sample_rate)).exp(), ceiling }
     }
 
     pub fn clear(&mut self) {

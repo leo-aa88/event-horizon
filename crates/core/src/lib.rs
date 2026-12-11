@@ -26,9 +26,7 @@ pub mod rt;
 pub mod state;
 
 pub use engine::{Engine, FreezeStatus, Meter, PrepareError, PrepareSpec, Tail};
-pub use params::{
-    ParamDesc, ParamId, ParamValues, DESCRIPTORS, MODE_COUNT, MODE_NAMES, PARAM_COUNT,
-};
+pub use params::{ParamDesc, ParamId, ParamValues, DESCRIPTORS, MODE_COUNT, MODE_NAMES, PARAM_COUNT};
 
 /// Product name shown by hosts.
 pub const PRODUCT_NAME: &str = "Event Horizon";

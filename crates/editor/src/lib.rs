@@ -20,7 +20,7 @@ pub mod window;
 
 pub use port::{HostPort, LoopbackPort, PortSink};
 pub use ui::EditorUi;
-pub use window::{EditorWindow, ParentWindow, HostHooks};
+pub use window::{EditorWindow, HostHooks, ParentWindow};
 
 /// Initial logical size of the editor.
 pub const INITIAL_SIZE: (u32, u32) = (640, 480);

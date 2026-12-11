@@ -1,5 +1,27 @@
 [package]
 name = "event-horizon-clap"
+description = "Event Horizon CLAP plugin (thin adapter over the core engine and shared editor)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
 publish.workspace = true
+
+[lib]
+name = "event_horizon_clap"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eh-core.workspace = true
+eh-editor.workspace = true
+clack-plugin = "=0.2.0"
+clack-extensions = { version = "=0.2.0", features = ["clack-plugin", "audio-ports", "params", "state", "latency", "tail", "gui", "timer"] }
+
+[dev-dependencies]
+clack-host = "=0.2.0"
+clack-extensions = { version = "=0.2.0", features = ["clack-plugin", "clack-host", "audio-ports", "params", "state", "latency", "tail", "gui", "timer"] }
+
+[lints]
+workspace = true

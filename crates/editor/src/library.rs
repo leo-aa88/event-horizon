@@ -54,12 +54,8 @@ pub fn user_preset_dir() -> Option<PathBuf> {
 /// Turns a preset name into a safe file stem (letters, digits, space, `-`,
 /// `_`; at most 64 characters).
 pub fn file_stem(name: &str) -> Option<String> {
-    let cleaned: String = name
-        .trim()
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' })
-        .take(64)
-        .collect();
+    let cleaned: String =
+        name.trim().chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).take(64).collect();
     let cleaned = cleaned.trim().to_string();
     if cleaned.is_empty() || cleaned.chars().all(|c| c == '_') {
         None

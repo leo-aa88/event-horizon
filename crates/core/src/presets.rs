@@ -36,162 +36,79 @@ pub static FACTORY: [FactoryPreset; 13] = [
         name: "Interstellar Void",
         description: "An enormous, slow, almost static space. Play one chord and wait.",
         mode: 0,
-        overrides: &[
-            (P::Decay, 45.0),
-            (P::Size, 3.3),
-            (P::Diffusion, 98.0),
-            (P::Chaos, 10.0),
-            (P::Mix, 55.0),
-            (P::Shimmer, 8.0),
-        ],
+        overrides: &[(P::Decay, 45.0), (P::Size, 3.3), (P::Diffusion, 98.0), (P::Chaos, 10.0), (P::Mix, 55.0), (P::Shimmer, 8.0)],
     },
     FactoryPreset {
         name: "Before Creation",
         description: "Dark, heavy and slowly sinking an octave at a time.",
         mode: 4,
-        overrides: &[
-            (P::Decay, 35.0),
-            (P::HighCut, 2200.0),
-            (P::Interval, -12.0),
-            (P::Shimmer, 30.0),
-            (P::Entropy, 45.0),
-            (P::Mix, 55.0),
-        ],
+        overrides: &[(P::Decay, 35.0), (P::HighCut, 2200.0), (P::Interval, -12.0), (P::Shimmer, 30.0), (P::Entropy, 45.0), (P::Mix, 55.0)],
     },
     FactoryPreset {
         name: "The Ninth Heaven",
         description: "Bright octave cascades climbing out of every note.",
         mode: 2,
-        overrides: &[
-            (P::Decay, 30.0),
-            (P::Interval, 12.0),
-            (P::Shimmer, 55.0),
-            (P::Spectral, 20.0),
-            (P::Width, 125.0),
-            (P::Mix, 50.0),
-        ],
+        overrides: &[(P::Decay, 30.0), (P::Interval, 12.0), (P::Shimmer, 55.0), (P::Spectral, 20.0), (P::Width, 125.0), (P::Mix, 50.0)],
     },
     FactoryPreset {
         name: "Dying Star",
         description: "The tail collapses downward and inward as it fades.",
         mode: 1,
-        overrides: &[
-            (P::Decay, 26.0),
-            (P::Interval, -12.0),
-            (P::Shimmer, 60.0),
-            (P::Gravity, -65.0),
-            (P::HighCut, 4500.0),
-            (P::Mix, 55.0),
-        ],
+        overrides: &[(P::Decay, 26.0), (P::Interval, -12.0), (P::Shimmer, 60.0), (P::Gravity, -65.0), (P::HighCut, 4500.0), (P::Mix, 55.0)],
     },
     FactoryPreset {
         name: "Extraterrestrial Ocean",
         description: "Restless, warped reflections that keep moving.",
         mode: 6,
-        overrides: &[
-            (P::Evolution, 60.0),
-            (P::ModRate, 0.22),
-            (P::Gravity, 40.0),
-            (P::TimeWarp, 35.0),
-            (P::Decay, 18.0),
-        ],
+        overrides: &[(P::Evolution, 60.0), (P::ModRate, 0.22), (P::Gravity, 40.0), (P::TimeWarp, 35.0), (P::Decay, 18.0)],
     },
     FactoryPreset {
         name: "Beyond the Veil",
         description: "Reverse grains swell up before each sound recedes.",
         mode: 5,
-        overrides: &[
-            (P::Reverse, 85.0),
-            (P::GrainAmount, 55.0),
-            (P::GrainSize, 180.0),
-            (P::TimeWarp, -70.0),
-            (P::Mix, 55.0),
-        ],
+        overrides: &[(P::Reverse, 85.0), (P::GrainAmount, 55.0), (P::GrainSize, 180.0), (P::TimeWarp, -70.0), (P::Mix, 55.0)],
     },
     FactoryPreset {
         name: "Cosmic Microwave Background",
         description: "A dense cloud of tiny scattered particles.",
         mode: 3,
-        overrides: &[
-            (P::GrainAmount, 80.0),
-            (P::Density, 90.0),
-            (P::GrainSize, 22.0),
-            (P::Chaos, 80.0),
-            (P::Entropy, 55.0),
-        ],
+        overrides: &[(P::GrainAmount, 80.0), (P::Density, 90.0), (P::GrainSize, 22.0), (P::Chaos, 80.0), (P::Entropy, 55.0)],
     },
     FactoryPreset {
         name: "Non-Euclidean Temple",
         description: "Inharmonic resonances ring on an A. Change Resonance note to retune it.",
         mode: 9,
-        overrides: &[
-            (P::Resonance, 55.0),
-            (P::Inharmonicity, 85.0),
-            (P::Root, 45.0),
-            (P::Decay, 33.0),
-            (P::Size, 2.8),
-        ],
+        overrides: &[(P::Resonance, 55.0), (P::Inharmonicity, 85.0), (P::Root, 45.0), (P::Decay, 33.0), (P::Size, 2.8)],
     },
     FactoryPreset {
         name: "Heat Death",
         description: "A very long tail that loses its highs and detail on every pass.",
         mode: 4,
-        overrides: &[
-            (P::Decay, 100.0),
-            (P::Entropy, 65.0),
-            (P::HighCut, 1600.0),
-            (P::BandHigh, 12.0),
-            (P::Mix, 60.0),
-        ],
+        overrides: &[(P::Decay, 100.0), (P::Entropy, 65.0), (P::HighCut, 1600.0), (P::BandHigh, 12.0), (P::Mix, 60.0)],
     },
     FactoryPreset {
         name: "Eternal Dawn",
         description: "Gentle rising fifths over a wide, clear space.",
         mode: 2,
-        overrides: &[
-            (P::Interval, 7.0),
-            (P::Shimmer, 30.0),
-            (P::Decay, 25.0),
-            (P::Width, 110.0),
-            (P::Mix, 42.0),
-        ],
+        overrides: &[(P::Interval, 7.0), (P::Shimmer, 30.0), (P::Decay, 25.0), (P::Width, 110.0), (P::Mix, 42.0)],
     },
     FactoryPreset {
         name: "Time Dilation",
         description: "A near and a far space, loosely coupled, with stretched replays.",
         mode: 7,
-        overrides: &[
-            (P::Size, 3.0),
-            (P::Coupling, 24.0),
-            (P::TimeWarp, 70.0),
-            (P::Evolution, 55.0),
-            (P::Decay, 38.0),
-        ],
+        overrides: &[(P::Size, 3.0), (P::Coupling, 24.0), (P::TimeWarp, 70.0), (P::Evolution, 55.0), (P::Decay, 38.0)],
     },
     FactoryPreset {
         name: "The Universe Dreaming",
         description: "Spectral haze. Play a chord, then press Freeze to hold it.",
         mode: 8,
-        overrides: &[
-            (P::Spectral, 75.0),
-            (P::Blur, 30.0),
-            (P::Decay, 65.0),
-            (P::Evolution, 35.0),
-            (P::Mix, 60.0),
-        ],
+        overrides: &[(P::Spectral, 75.0), (P::Blur, 30.0), (P::Decay, 65.0), (P::Evolution, 35.0), (P::Mix, 60.0)],
     },
     FactoryPreset {
         name: "Init / Safe Space",
         description: "A plain, short, clean starting point.",
         mode: 0,
-        overrides: &[
-            (P::Decay, 6.0),
-            (P::Mix, 25.0),
-            (P::Shimmer, 0.0),
-            (P::Entropy, 0.0),
-            (P::Spectral, 0.0),
-            (P::Chaos, 0.0),
-        ],
+        overrides: &[(P::Decay, 6.0), (P::Mix, 25.0), (P::Shimmer, 0.0), (P::Entropy, 0.0), (P::Spectral, 0.0), (P::Chaos, 0.0)],
     },
 ];
 
@@ -212,12 +129,7 @@ mod tests {
             for (id, plain) in a.overrides {
                 let d = id.desc();
                 assert!(*plain >= d.min && *plain <= d.max, "{} {}", a.name, d.key);
-                assert!(
-                    (va.plain(*id) - *plain).abs() < 1e-6,
-                    "{} {}",
-                    a.name,
-                    d.key
-                );
+                assert!((va.plain(*id) - *plain).abs() < 1e-6, "{} {}", a.name, d.key);
             }
             for b in FACTORY.iter().skip(i + 1) {
                 assert_ne!(a.name, b.name);

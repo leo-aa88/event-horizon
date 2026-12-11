@@ -49,12 +49,7 @@ impl SmoothNoise {
         let mut rng = Rng::new(seed);
         let a = rng.bipolar();
         let b = rng.bipolar();
-        SmoothNoise {
-            a,
-            b,
-            phase: 0.0,
-            rng,
-        }
+        SmoothNoise { a, b, phase: 0.0, rng }
     }
 
     /// Replaces the generator for future segments; the current segment keeps
@@ -89,13 +84,7 @@ pub struct Ramp {
 
 impl Ramp {
     pub fn new(value: f32, len_samples: u32) -> Self {
-        Ramp {
-            cur: value,
-            target: value,
-            step: 0.0,
-            left: 0,
-            len: len_samples.max(1),
-        }
+        Ramp { cur: value, target: value, step: 0.0, left: 0, len: len_samples.max(1) }
     }
 
     #[inline]
@@ -145,23 +134,22 @@ impl Ramp {
     }
 }
 
-/// One-pole control-rate smoother that snaps when it is close enough, so
-/// "settled" is an exact state rather than an asymptote.
+/// Control-rate smoother: one-pole approach with a minimum step, so it
+/// reaches its target exactly and in bounded time ("settled" is a real
+/// state, not an asymptote).
 #[derive(Clone, Copy, Debug)]
 pub struct Slew {
     cur: f32,
     target: f32,
     coef: f32,
+    min_step: f32,
 }
 
 impl Slew {
-    /// `coef` is the per-tick blend factor in `(0, 1]`.
-    pub fn new(value: f32, coef: f32) -> Self {
-        Slew {
-            cur: value,
-            target: value,
-            coef: coef.clamp(1e-6, 1.0),
-        }
+    /// `coef` is the per-tick blend factor in `(0, 1]`; `min_step` is the
+    /// smallest change per tick (in the value's own units).
+    pub fn new(value: f32, coef: f32, min_step: f32) -> Self {
+        Slew { cur: value, target: value, coef: coef.clamp(1e-6, 1.0), min_step: min_step.max(1.0e-9) }
     }
 
     #[inline]
@@ -182,10 +170,13 @@ impl Slew {
             return false;
         }
         let d = self.target - self.cur;
-        if d.abs() <= 1e-5 * (1.0 + self.target.abs()) {
+        let step = d * self.coef;
+        if d.abs() <= self.min_step {
             self.cur = self.target;
+        } else if step.abs() < self.min_step {
+            self.cur += self.min_step.copysign(d);
         } else {
-            self.cur += d * self.coef;
+            self.cur += step;
         }
         true
     }
@@ -329,12 +320,12 @@ mod tests {
 
     #[test]
     fn slew_settles_exactly() {
-        let mut s = Slew::new(0.0, 0.2);
+        let mut s = Slew::new(0.0, 0.2, 1.0e-4);
         s.set(1.0);
         let mut ticks = 0;
         while s.tick() {
             ticks += 1;
-            assert!(ticks < 1000);
+            assert!(ticks < 100, "settling must be bounded");
         }
         assert_eq!(s.value(), 1.0);
     }

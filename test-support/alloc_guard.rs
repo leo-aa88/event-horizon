@@ -67,10 +67,7 @@ pub struct HeapUse {
 }
 
 impl HeapUse {
-    pub const NONE: HeapUse = HeapUse {
-        allocs: 0,
-        frees: 0,
-    };
+    pub const NONE: HeapUse = HeapUse { allocs: 0, frees: 0 };
 }
 
 /// Runs `f` and reports the current thread's heap activity inside it.
@@ -80,11 +77,5 @@ pub fn guarded<R>(f: impl FnOnce() -> R) -> (R, HeapUse) {
     ACTIVE.with(|a| a.set(true));
     let r = f();
     ACTIVE.with(|a| a.set(false));
-    (
-        r,
-        HeapUse {
-            allocs: ALLOCS.with(|c| c.get()),
-            frees: FREES.with(|c| c.get()),
-        },
-    )
+    (r, HeapUse { allocs: ALLOCS.with(|c| c.get()), frees: FREES.with(|c| c.get()) })
 }
