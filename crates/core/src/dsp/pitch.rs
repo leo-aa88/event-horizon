@@ -47,6 +47,7 @@ pub struct PitchShifter {
     ring: Ring,
     lp: [Svf; 2],
     phase: f64,
+    start_phase: f64,
 }
 
 impl PitchShifter {
@@ -54,7 +55,8 @@ impl PitchShifter {
     /// voices so their window seams do not coincide.
     pub fn new(sample_rate: f32, phase: f64) -> Self {
         let cap = (MAX_WINDOW_S * sample_rate) as usize + 16;
-        PitchShifter { ring: Ring::new(cap), lp: [Svf::default(); 2], phase: phase.rem_euclid(1.0) }
+        let start_phase = phase.rem_euclid(1.0);
+        PitchShifter { ring: Ring::new(cap), lp: [Svf::default(); 2], phase: start_phase, start_phase }
     }
 
     pub fn bytes(&self) -> usize {
@@ -64,6 +66,7 @@ impl PitchShifter {
     pub fn clear(&mut self) {
         self.ring.clear();
         self.lp = [Svf::default(); 2];
+        self.phase = self.start_phase;
     }
 
     /// Feeds `x` and returns the shifted signal.

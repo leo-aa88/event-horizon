@@ -111,9 +111,19 @@ pub fn band_energy(x: &[f32], sample_rate: f32, lo: f32, hi: f32) -> f32 {
 
 /// Spectral centroid in Hz.
 pub fn centroid(x: &[f32], sample_rate: f32) -> f32 {
+    band_centroid(x, sample_rate, 0.0, sample_rate * 0.5)
+}
+
+/// Power-weighted mean frequency inside `[lo, hi]`. For a tone produced by
+/// an overlap-add pitch shifter (a tight cluster of sidebands around the
+/// shifted frequency) this is the perceived pitch; the single strongest bin
+/// can sit one sideband away from it.
+pub fn band_centroid(x: &[f32], sample_rate: f32, lo: f32, hi: f32) -> f32 {
     let (bin, mag) = spectrum(x, sample_rate);
+    let a = (lo / bin).ceil() as usize;
+    let b = ((hi / bin).floor() as usize).min(mag.len() - 1);
     let (mut num, mut den) = (0.0f64, 0.0f64);
-    for (k, m) in mag.iter().enumerate() {
+    for (k, m) in mag.iter().enumerate().take(b + 1).skip(a) {
         let p = (*m as f64) * (*m as f64);
         num += p * k as f64 * bin as f64;
         den += p;

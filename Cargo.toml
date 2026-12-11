@@ -16,7 +16,7 @@ eh-core = { path = "crates/core", package = "event-horizon-core" }
 eh-editor = { path = "crates/editor", package = "event-horizon-editor" }
 realfft = "=3.5.1"
 serde = "=1.0.230"
-serde_json = "=1.0.157"
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 assert_no_alloc = "=1.1.2"
 hound = "=3.5.1"
 

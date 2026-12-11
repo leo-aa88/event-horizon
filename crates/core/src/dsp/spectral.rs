@@ -13,6 +13,13 @@
 //! measured phase increment over one hop (no unwrapping needed because
 //! synthesis uses the same hop). A frozen sinusoid therefore keeps its pitch
 //! instead of buzzing at the frame rate.
+//!
+//! Phases are *locked to spectral peaks*: every bin is assigned to the
+//! nearest magnitude peak and rotates (and diffuses) exactly like that peak.
+//! Relative phases inside a peak's lobe therefore never change, so a held
+//! partial keeps its level forever instead of slowly cancelling itself, and
+//! phase diffusion (blur) becomes a gentle random frequency wander of whole
+//! partials rather than a loss of level.
 
 use super::filters::BAND_EDGES_HZ;
 use super::util::Rng;
@@ -22,8 +29,13 @@ use std::sync::Arc;
 
 type C = Complex<f32>;
 
-/// Mean-square level above which an armed freeze captures (about -70 dBFS).
+/// Mean-square level above which an armed freeze starts listening (about
+/// -70 dBFS).
 pub const ARMED_THRESHOLD_MS: f32 = 1.0e-7;
+/// Once an armed freeze hears sound it captures at the first frame whose
+/// energy has stopped rising (the body of the sound, not its first
+/// milliseconds), or after this many frames at the latest.
+pub const ARMED_MAX_WAIT_FRAMES: u32 = 64;
 
 /// Capture state of the spectral layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +75,8 @@ struct Channel {
     z: Box<[C]>,
     rot: Box<[C]>,
     prev: Box<[C]>,
+    /// Index of the peak bin each bin is locked to.
+    region: Box<[u16]>,
 }
 
 impl Channel {
@@ -75,6 +89,7 @@ impl Channel {
             z: vec![C::new(1.0, 0.0); bins].into_boxed_slice(),
             rot: vec![C::new(1.0, 0.0); bins].into_boxed_slice(),
             prev: vec![C::new(0.0, 0.0); bins].into_boxed_slice(),
+            region: (0..bins).map(|k| k as u16).collect(),
         };
         c.clear();
         c
@@ -88,6 +103,51 @@ impl Channel {
         for (k, (z, r)) in self.z.iter_mut().zip(self.rot.iter_mut()).enumerate() {
             *z = C::new(1.0, 0.0);
             *r = default_rot(k);
+        }
+        for (k, r) in self.region.iter_mut().enumerate() {
+            *r = k as u16;
+        }
+    }
+}
+
+/// Assigns every bin to its nearest magnitude peak: regions are split at the
+/// minimum between two neighbouring peaks. One pass, no allocation.
+fn assign_regions(mag: &[f32], region: &mut [u16]) {
+    let n = mag.len();
+    let mut peak: Option<usize> = None;
+    let mut start = 0usize;
+    let mut valley = 0usize;
+    for k in 0..n {
+        let left = if k > 0 { mag[k - 1] } else { -1.0 };
+        let right = if k + 1 < n { mag[k + 1] } else { -1.0 };
+        let is_peak = mag[k] > 0.0 && mag[k] >= left && mag[k] > right;
+        if let Some(q) = peak {
+            if mag[k] < mag[valley] {
+                valley = k;
+            }
+            if is_peak {
+                for r in region[start..valley].iter_mut() {
+                    *r = q as u16;
+                }
+                start = valley;
+                peak = Some(k);
+                valley = k;
+            }
+        } else if is_peak {
+            peak = Some(k);
+            valley = k;
+        }
+    }
+    match peak {
+        Some(q) => {
+            for r in region[start..].iter_mut() {
+                *r = q as u16;
+            }
+        }
+        None => {
+            for (k, r) in region.iter_mut().enumerate() {
+                *r = k as u16;
+            }
         }
     }
 }
@@ -115,6 +175,8 @@ pub struct Spectral {
     spec: Box<[C]>,
     scratch_f: Box<[C]>,
     scratch_i: Box<[C]>,
+    /// Per-peak phase diffusion of the current hop.
+    jit: Box<[f32]>,
     ch: [Channel; 2],
     pos: usize,
     hop_count: usize,
@@ -122,6 +184,8 @@ pub struct Spectral {
     rng: Rng,
     frames: u64,
     captures: u64,
+    armed_prev: f32,
+    armed_wait: u32,
 }
 
 impl std::fmt::Debug for Spectral {
@@ -183,6 +247,7 @@ impl Spectral {
             spec: vec![C::new(0.0, 0.0); bins].into_boxed_slice(),
             scratch_f,
             scratch_i,
+            jit: vec![0.0; bins].into_boxed_slice(),
             ch: [Channel::new(n), Channel::new(n)],
             pos: 0,
             hop_count: 0,
@@ -190,6 +255,8 @@ impl Spectral {
             rng: Rng::new(seed),
             frames: 0,
             captures: 0,
+            armed_prev: 0.0,
+            armed_wait: 0,
         }
     }
 
@@ -234,6 +301,8 @@ impl Spectral {
     /// non-silent frame.
     pub fn arm(&mut self) {
         self.state = FreezeState::Armed;
+        self.armed_prev = 0.0;
+        self.armed_wait = 0;
     }
 
     /// Back to live tracking. The held spectrum decays with the smear time.
@@ -251,6 +320,8 @@ impl Spectral {
         self.pos = 0;
         self.hop_count = 0;
         self.frames = 0;
+        self.armed_prev = 0.0;
+        self.armed_wait = 0;
         if matches!(self.state, FreezeState::Frozen | FreezeState::Capturing) {
             self.state = FreezeState::Armed;
         }
@@ -295,7 +366,19 @@ impl Spectral {
                         e += v * v;
                     }
                 }
-                e / (2 * n) as f32 > ARMED_THRESHOLD_MS
+                let e = e / (2 * n) as f32;
+                if e > ARMED_THRESHOLD_MS {
+                    // Sound has arrived: take the first frame whose energy
+                    // has stopped rising, or give up waiting.
+                    self.armed_wait += 1;
+                    let settled = self.armed_wait > 1 && e <= self.armed_prev * 1.02;
+                    self.armed_prev = e;
+                    settled || self.armed_wait >= ARMED_MAX_WAIT_FRAMES
+                } else {
+                    self.armed_prev = 0.0;
+                    self.armed_wait = 0;
+                    false
+                }
             }
             _ => false,
         };
@@ -347,22 +430,78 @@ impl Spectral {
             }
             c.prev.copy_from_slice(&self.spec);
 
+            // Lock every bin to its spectral peak. A held spectrum keeps the
+            // map from its capture; the live layer follows the smeared
+            // magnitudes.
+            if capture || !frozen {
+                assign_regions(&c.mag, &mut c.region);
+            }
+            if jitter > 0.0 {
+                for k in 0..bins {
+                    if c.region[k] as usize == k {
+                        self.jit[k] = jitter * self.rng.bipolar();
+                    }
+                }
+            }
+
             // Synthesis from held or smeared magnitudes and running phasors.
+            // Pass 1: emit this frame and advance the peak bins.
             for k in 0..bins {
                 let z = c.z[k];
                 let m = c.mag[k];
                 self.spec[k] = C::new(z.re * m, z.im * m);
+                if c.region[k] as usize != k {
+                    continue;
+                }
                 let r = c.rot[k];
                 let mut re = z.re * r.re - z.im * r.im;
                 let mut im = z.re * r.im + z.im * r.re;
                 if jitter > 0.0 {
-                    let d = jitter * self.rng.bipolar();
+                    let d = self.jit[k];
                     let (a, b) = (re - im * d, im + re * d);
                     re = a;
                     im = b;
                 }
                 let s = 1.5 - 0.5 * (re * re + im * im);
                 c.z[k] = C::new(re * s, im * s);
+            }
+            // Pass 2: every other bin follows its peak. While tracking live
+            // input it takes the relative phase measured in this frame (so a
+            // partial's lobe stays coherent); a held spectrum, or a bin the
+            // input no longer excites, keeps its relative phase by rotating
+            // exactly like its peak.
+            let live = !frozen && !capture;
+            for k in 0..bins {
+                let p = c.region[k] as usize;
+                if p == k {
+                    continue;
+                }
+                let zp = c.z[p];
+                let mut done = false;
+                if live {
+                    let (x, xp) = (c.prev[k], c.prev[p]);
+                    let d = C::new(x.re * xp.re + x.im * xp.im, x.im * xp.re - x.re * xp.im);
+                    let dm = (d.re * d.re + d.im * d.im).sqrt();
+                    if dm > 1.0e-14 {
+                        let rel = C::new(d.re / dm, d.im / dm);
+                        c.z[k] = C::new(zp.re * rel.re - zp.im * rel.im, zp.re * rel.im + zp.im * rel.re);
+                        done = true;
+                    }
+                }
+                if !done {
+                    let z = c.z[k];
+                    let r = c.rot[p];
+                    let mut re = z.re * r.re - z.im * r.im;
+                    let mut im = z.re * r.im + z.im * r.re;
+                    if jitter > 0.0 {
+                        let d = self.jit[p];
+                        let (a, b) = (re - im * d, im + re * d);
+                        re = a;
+                        im = b;
+                    }
+                    let s = 1.5 - 0.5 * (re * re + im * im);
+                    c.z[k] = C::new(re * s, im * s);
+                }
             }
             self.spec[0].im = 0.0;
             self.spec[bins - 1].im = 0.0;
@@ -396,6 +535,20 @@ mod tests {
     fn zero_cross_hz(x: &[f32], fs: f32) -> f32 {
         let n = x.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
         n as f32 * fs / x.len() as f32
+    }
+
+    #[test]
+    fn regions_split_at_the_valley_between_peaks() {
+        let mag = [0.1f32, 0.5, 1.0, 0.4, 0.05, 0.3, 0.9, 0.2, 0.1, 0.0];
+        let mut region = [0u16; 10];
+        assign_regions(&mag, &mut region);
+        assert_eq!(region, [2, 2, 2, 2, 6, 6, 6, 6, 6, 6]);
+        let mut flat = [7u16; 4];
+        assign_regions(&[0.0; 4], &mut flat);
+        assert_eq!(flat, [0, 1, 2, 3]);
+        let mut one = [9u16; 5];
+        assign_regions(&[0.0, 0.0, 1.0, 0.0, 0.0], &mut one);
+        assert_eq!(one, [2; 5]);
     }
 
     #[test]
@@ -448,6 +601,37 @@ mod tests {
         let f = zero_cross_hz(&late, fs);
         assert!((1200.0 * (f / 660.0).log2()).abs() < 20.0, "{f}");
         assert_eq!(s.captures(), 1);
+    }
+
+    #[test]
+    fn frozen_level_is_stable_under_phase_diffusion() {
+        let fs = 48_000.0;
+        let mut s = Spectral::new(fs, 3);
+        let ctl = SpectralCtl { retain: [0.5; 4], jitter: 0.32 };
+        let mut rng = Rng::new(9);
+        let sig = |n: usize, rng: &mut Rng| {
+            0.3 * (2.0 * PI * 440.0 * n as f32 / fs).sin() + 0.2 * (2.0 * PI * 1870.0 * n as f32 / fs).sin() + 0.05 * rng.bipolar()
+        };
+        for n in 0..24_000 {
+            let x = sig(n, &mut rng);
+            s.process(x, x, &ctl);
+        }
+        s.request_capture();
+        let mut levels = Vec::new();
+        let mut acc = Vec::new();
+        for _ in 0..(40 * 48_000) {
+            let (l, _) = s.process(0.0, 0.0, &ctl);
+            acc.push(l);
+            if acc.len() == 48_000 {
+                levels.push(rms(&acc));
+                acc.clear();
+            }
+        }
+        let reference = levels[2];
+        for (i, l) in levels.iter().enumerate().skip(2) {
+            let d = 20.0 * (l / reference).log10();
+            assert!(d.abs() < 1.5, "second {i}: {d:+.2} dB");
+        }
     }
 
     #[test]

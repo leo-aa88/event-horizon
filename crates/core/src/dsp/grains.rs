@@ -146,6 +146,7 @@ impl GrainCloud {
         self.hist[1].clear();
         self.grains = [Grain::default(); MAX_GRAINS];
         self.countdown = 0.0;
+        self.next_bus = 0;
         self.active = 0;
     }
 

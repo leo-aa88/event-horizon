@@ -935,7 +935,9 @@ impl Engine {
             spread: 1.0,
         };
         let alpha_g = (activity * pr.grain_loop).min(1.0) * GRAIN_BUDGET;
-        let grain_tap = activity * pr.grain_tap;
+        // Time Warp is a wet-side gesture as much as a loop one: its swells
+        // are tapped straight to the output so they are heard at once.
+        let grain_tap = (ga * pr.grain_tap + 0.9 * tw.abs()).min(1.5);
 
         // ---- Resonators ----------------------------------------------------
         let resonance = self.sv(ParamId::Resonance) * 0.01;
