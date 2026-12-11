@@ -16,8 +16,9 @@ not; command given), **BLOCKED** (cannot be run: reason given). Nothing below is
 | `cargo build --workspace --release --locked` (Linux) | PASS | exit 0 |
 | Test suite executed natively on Windows 11 | PASS (cross-built `x86_64-pc-windows-gnu`, run through WSL interop) | [hosts-and-validators.md](hosts-and-validators.md#windows) |
 | GitHub Actions, Ubuntu 22.04 | PASS: format, clippy, all 195 tests under Xvfb, release build, package, ABI smoke, checksums | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
-| GitHub Actions, Windows 2022 (MSVC) | PARTIAL: format, clippy, 193 tests, release build, package, ABI smoke PASS; the two Win32 embedding tests FAIL on the GPU-less runner (the editor cannot set up OpenGL there and refuses to open) | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
-| Win32 editor embedding on the MSVC build | NOT VERIFIED | passes on Windows 11 with the gnu build; needs a Windows machine or runner with an OpenGL driver |
+| GitHub Actions, Windows 2022 (MSVC) | PASS: format, clippy, 193 tests, release build, package, ABI smoke, and the two Win32 embedding tests on Mesa's software OpenGL (the runner has no GPU driver) | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
+| Win32 editor embedding on a real GPU driver | PASS with the gnu build on Windows 11; NOT RUN with the MSVC build | [hosts-and-validators.md](hosts-and-validators.md#windows) |
+| Release workflow | steps run locally on Linux; no release published | `.github/workflows/release.yml` |
 | EH-01 … EH-10 acceptance tests | PASS | [acceptance.md](acceptance.md) |
 | EH-11 editor tests (real input) | PASS | [acceptance.md](acceptance.md#eh-11) |
 | EH-12 rawDAWg journey | PARTIAL: scan, load, state restore, missing-plugin stand-in, remove/reinstall run; interactive and audible steps NOT RUN | [rawdawg.md](rawdawg.md) |
@@ -33,8 +34,9 @@ not; command given), **BLOCKED** (cannot be run: reason given). Nothing below is
 
 ## Open items for the owner
 
-1. Decide how to close the failing Windows CI step: add a software OpenGL (Mesa) to the Windows job, or run the two
-   embedding tests on a Windows machine that has a Rust MSVC toolchain and a GPU driver.
+1. Optional: run the two embedding tests of the MSVC build on a Windows machine with a GPU driver
+   (`cargo test --locked -p event-horizon-clap -p event-horizon-vst3 --test "eh13_*_gui"`); CI covers them on a
+   software OpenGL only.
 2. Listen to `artifacts/listening/` (regenerate with `cargo xtask listen --out artifacts/listening`) at a safe level on
    both systems.
 3. Do the interactive part of the rawDAWg journey on a machine with an audio device ([rawdawg.md](rawdawg.md) lists the

@@ -110,6 +110,11 @@ cargo xtask soak --minutes 30
 | `docs/verification` | measured results and open gates |
 | `Event-Horizon-TDD.md` | the design and acceptance contract |
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) (ground rules, setup, checks, releases), the
+[Code of Conduct](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md). Coding agents: [AGENTS.md](AGENTS.md).
+
 ## Licence
 
 GNU Affero General Public License v3 (see `LICENSE`). Third-party notices: `THIRD-PARTY-NOTICES.md`.

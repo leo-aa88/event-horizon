@@ -8,15 +8,25 @@ on:
 permissions:
   contents: read
 
+# a newer push to the same branch supersedes a running check
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+# Actions are pinned to release commits (verified with `gh api repos/<owner>/<repo>/commits/<tag>`):
+#   actions/checkout v7.0.1, actions/upload-artifact v7.0.2. Dependabot proposes updates.
 
 jobs:
   linux:
     name: Ubuntu x86_64
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: System packages
         run: |
           sudo apt-get update
@@ -41,7 +51,7 @@ jobs:
         run: cd dist/event-horizon-0.1.0-linux-x86_64 && sha256sum -c SHA256SUMS
       - name: Benchmark (informational on shared runners)
         run: cargo xtask bench --seconds 5
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: event-horizon-linux-x86_64
           path: dist/
@@ -49,8 +59,9 @@ jobs:
   windows:
     name: Windows x64
     runs-on: windows-2022
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain
         run: rustup show
       - name: Format
@@ -68,7 +79,7 @@ jobs:
         run: cargo xtask abi-smoke --clap "dist/event-horizon-0.1.0-windows-x86_64/Event Horizon.clap" --vst3 "dist/event-horizon-0.1.0-windows-x86_64/Event Horizon.vst3"
       - name: Benchmark (informational on shared runners)
         run: cargo xtask bench --seconds 5
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: event-horizon-windows-x86_64
           path: dist/

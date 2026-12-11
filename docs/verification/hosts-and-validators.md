@@ -42,8 +42,8 @@ The MSVC build is covered by CI (next section).
 
 ## GitHub Actions <a id="github-actions"></a>
 
-Workflow `.github/workflows/ci.yml`, [run 48714516866](https://github.com/leo-aa88/event-horizon/actions/runs/48714516866) on commit `38d5909` (2026-12-11). Later commits change
-documentation and the workflow trigger only.
+Workflow `.github/workflows/ci.yml`, [run 48721431204](https://github.com/leo-aa88/event-horizon/actions/runs/48721431204) on `main`, commit `b6b1e56` (2026-12-11): **both
+jobs green**.
 
 | Job | Step | Result |
 |---|---|---|
@@ -53,29 +53,31 @@ documentation and the workflow trigger only.
 | Windows x64 (`windows-2022`, MSVC toolchain) | format, clippy | success |
 | | all tests except the two embedding tests (193: core 83, EH-01 … EH-10, editor 17, CLAP ABI 12, VST3 unit 2 and ABI 11) | success |
 | | release build, package, ABI smoke test of the packaged files (both formats bit-identical to the engine over 24000 frames; exports `clap_entry`, `GetPluginFactory`, `InitDll`, `ExitDll`) | success |
-| | the two Win32 embedding tests (`eh13_clap_gui`, `eh13_vst3_gui`) | **failure** |
+| | the two Win32 embedding tests (`eh13_clap_gui`, `eh13_vst3_gui`) **with Mesa's software OpenGL** | success |
 
-The Ubuntu job also passed in full on the three earlier commits of the branch (`4953aac`, `6899d53`, `d24b853`).
-
-**The Windows embedding failure.** GitHub's Windows runners have no GPU driver. Creating the editor window fails inside
-the windowing library's OpenGL setup; the plugin reports
+**The Windows embedding tests and OpenGL.** GitHub's Windows runners have no GPU driver. Without help, creating the
+editor window fails there inside the windowing library's OpenGL setup: the plugin reports
 `could not create the editor window: The operation completed successfully. (0x00000000)` (a Win32 call that failed
-without setting an error code) through CLAP, and VST3 `IPlugView::attached` returns `kResultFalse`. Neither format
-crashes, and the same job's ABI tests show audio, parameters and state working. Which OpenGL call fails on the runner
-was not isolated. The same two tests pass on Windows 11 with a GPU driver (gnu build, above) and on the Ubuntu runner.
-So on the MSVC build the Win32 embedding is **NOT VERIFIED**; the step is left failing in CI rather than skipped.
-Two ways to close it, both the owner's choice: give the Windows job a software OpenGL (Mesa llvmpipe next to the test
-executables), or run the two tests on a Windows machine with a Rust MSVC toolchain:
+without setting an error code) through CLAP, VST3 `IPlugView::attached` returns `kResultFalse`, and neither format
+crashes ([run 48714516866](https://github.com/leo-aa88/event-horizon/actions/runs/48714516866), commit `38d5909`, where that step failed). Which OpenGL call fails was not
+isolated. With the owner's approval the Windows job now downloads Mesa 26.3.1 for Windows
+(`pal1000/mesa-dist-win`, pinned by version and SHA-256) and places `opengl32.dll` and `libgallium_wgl.dll` next to the
+test executables for that one step; with it both tests pass (three open/resize/hide/show/close rounds each, then
+teardown with the editor open). Mesa is used in CI only and is never packaged. What this shows and does not show:
 
-```
-cargo test --locked -p event-horizon-clap -p event-horizon-vst3 --test "eh13_*_gui"
-```
+* shown: the MSVC build embeds, resizes and tears down its editor in a Win32 parent on a software OpenGL;
+* shown separately: the gnu build does the same on Windows 11 with a real GPU driver (above);
+* not shown: the MSVC build on a real GPU driver (needs a Windows machine with a Rust MSVC toolchain).
 
 Two defects were found and fixed by the first CI runs: a cast that clippy rejects only on Windows (`6899d53`), and the
 CLAP adapter discarding the reason when the editor window cannot be created (`d24b853`).
 
-The benchmark step is informational on shared runners; on the Windows runner (48 kHz / 256): default patch p99 350 µs,
-all transforms at maximum in the worst mode p99 499 µs.
+The benchmark step is informational on shared runners; on the Windows runner (48 kHz / 256, run 48714516866): default
+patch p99 350 µs, all transforms at maximum in the worst mode p99 499 µs.
+
+**Release workflow.** `.github/workflows/release.yml` builds, unpacks and smoke-tests one archive per platform and
+publishes a GitHub Release; see `CONTRIBUTING.md`. Its steps were run locally on Linux (stamp, package, archive,
+unpack, checksums, ABI smoke with the version check). No release has been published.
 
 ## Validators
 

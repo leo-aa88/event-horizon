@@ -1,7 +1,5 @@
-   Compiling event-horizon-vst3 v0.1.0 (/home/leonardo/GitHub/event-horizon/crates/vst3)
-   Compiling event-horizon-clap v0.1.0 (/home/leonardo/GitHub/event-horizon/crates/clap)
    Compiling xtask v0.1.0 (/home/leonardo/GitHub/event-horizon/xtask)
-    Finished `test` profile [optimized + debuginfo] target(s) in 3.35s
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.21s
      Running unittests src/lib.rs (target/debug/deps/event_horizon_clap-0d4f7bc8d232d539)
 
 running 0 tests
@@ -12,14 +10,14 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 12 tests
 test entry_factory_and_descriptor_have_the_stable_identity ... ok
-test ports_are_one_stereo_pair_and_parameters_match_the_schema ... ok
 [CLAP_PLUGIN_ERROR] unsupported sample rate 500 Hz (supported: 1000..=768000)
 [CLAP_PLUGIN_ERROR] unsupported sample rate 1000000 Hz (supported: 1000..=768000)
 [CLAP_PLUGIN_ERROR] unsupported sample rate 0 Hz (supported: 1000..=768000)
+test ports_are_one_stereo_pair_and_parameters_match_the_schema ... ok
 test editor_edits_reach_the_engine_and_the_host_as_gestures_without_allocating ... ok
 test flush_updates_parameters_while_inactive ... ok
-test bypass_parameter_crossfades_to_exact_dry ... ok
 test state_loaded_while_active_reaches_the_running_engine ... ok
+test bypass_parameter_crossfades_to_exact_dry ... ok
 [CLAP_PLUGIN_ERROR] not a valid document: EOF while parsing a value at line 1 column 0
 [CLAP_PLUGIN_ERROR] not a valid document: expected ident at line 1 column 2
 [CLAP_PLUGIN_ERROR] unsupported document version (this build reads version 1)
@@ -27,14 +25,14 @@ test state_loaded_while_active_reaches_the_running_engine ... ok
 [CLAP_PLUGIN_ERROR] document belongs to a different plugin
 [CLAP_PLUGIN_ERROR] not a valid document: EOF while parsing an object at line 41 column 12
 [CLAP_PLUGIN_ERROR] document is 262145 bytes; the limit is 262144
-test unsupported_configurations_are_refused ... ok
 test instances_are_independent_and_reset_clears_audio ... ok
-test audio_and_sample_accurate_events_match_the_engine_for_any_block_size ... ok
+test unsupported_configurations_are_refused ... ok
 test processing_through_the_abi_does_not_allocate ... ok
+test audio_and_sample_accurate_events_match_the_engine_for_any_block_size ... ok
 test state_roundtrips_and_malformed_state_is_rejected_atomically ... ok
 test tail_latency_status_and_freeze_notifications_are_truthful ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.19s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.47s
 
      Running tests/eh13_clap_gui.rs (target/debug/deps/eh13_clap_gui-7d2f8efbfad37bd1)
 
@@ -48,96 +46,96 @@ running 1 test
 [CLAP_PLUGIN_ERROR] size outside the supported range
 test editor_embeds_resizes_and_tears_down_in_a_native_parent ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.44s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.34s
 
      Running unittests src/lib.rs (target/debug/deps/eh_core-a2917fb8a3d93f49)
 
 running 83 tests
-test dsp::delay::tests::allpass_preserves_energy ... ok
-test dsp::delay::tests::cubic_magnitude_never_exceeds_unity ... ok
-test dsp::delay::tests::fractional_reads_interpolate_a_ramp ... ok
-test dsp::delay::tests::integer_delay_is_exact ... ok
 test dsp::delay::tests::reads_clamp_instead_of_wrapping_into_new_data ... ok
-test dsp::filters::tests::filters_survive_extreme_cutoffs ... ok
-test dsp::resonator::tests::partials_follow_root_and_ratio_sets ... ok
-test dsp::resonator::tests::high_roots_mute_partials_above_nyquist ... ok
-test dsp::filters::tests::svf_lowpass_highpass_and_bandpass ... ok
-test dsp::safety::tests::tank_clip_is_identity_below_knee_and_bounded_above ... ok
-test dsp::grains::tests::zero_rate_spawns_nothing ... ok
+test dsp::delay::tests::cubic_magnitude_never_exceeds_unity ... ok
 test dsp::pitch::tests::hostile_control_values_stay_finite ... ok
-test dsp::safety::tests::loop_limiter_reduces_and_recovers ... ok
-test dsp::filters::tests::band_decay_hits_band_gains_and_never_boosts ... ok
-test dsp::resonator::tests::rings_on_partials_and_rejects_between_them ... ok
-test dsp::safety::tests::wet_limiter_never_lets_a_sample_over ... ok
-test dsp::spectral::tests::frame_sizes_scale_with_rate ... ok
-test dsp::spectral::tests::regions_split_at_the_valley_between_peaks ... ok
 test analysis::tests::rt60_of_a_known_exponential ... ok
+test dsp::filters::tests::filters_survive_extreme_cutoffs ... ok
+test dsp::grains::tests::zero_rate_spawns_nothing ... ok
+test dsp::filters::tests::band_decay_hits_band_gains_and_never_boosts ... ok
+test dsp::delay::tests::integer_delay_is_exact ... ok
+test dsp::delay::tests::allpass_preserves_energy ... ok
+test dsp::filters::tests::svf_lowpass_highpass_and_bandpass ... ok
+test dsp::delay::tests::fractional_reads_interpolate_a_ramp ... ok
+test dsp::filters::tests::band_decay_is_bounded_for_random_gains ... ok
+test dsp::resonator::tests::high_roots_mute_partials_above_nyquist ... ok
+test dsp::resonator::tests::rings_on_partials_and_rejects_between_them ... ok
+test dsp::safety::tests::tank_clip_is_identity_below_knee_and_bounded_above ... ok
+test dsp::safety::tests::wet_limiter_never_lets_a_sample_over ... ok
+test dsp::safety::tests::loop_limiter_reduces_and_recovers ... ok
+test dsp::resonator::tests::partials_follow_root_and_ratio_sets ... ok
+test dsp::spectral::tests::capture_on_silence_holds_silence_and_armed_waits_for_sound ... ok
+test dsp::spectral::tests::frame_sizes_scale_with_rate ... ok
+test dsp::grains::tests::reverse_grain_plays_history_backwards ... ok
+test dsp::spectral::tests::hostile_control_is_sanitized ... ok
 test dsp::util::tests::hann_pairs_sum_to_one ... ok
-test dsp::util::tests::ramp_lands_exactly ... ok
-test dsp::util::tests::rng_is_deterministic_and_bounded ... ok
+test dsp::spectral::tests::regions_split_at_the_valley_between_peaks ... ok
 test dsp::util::tests::slew_settles_exactly ... ok
+test dsp::util::tests::rng_is_deterministic_and_bounded ... ok
+test dsp::util::tests::ramp_lands_exactly ... ok
 test dsp::util::tests::smooth_noise_is_continuous_and_bounded ... ok
+test analysis::tests::spectral_helpers_find_a_tone ... ok
 test edit::tests::drag_is_one_entry_and_nan_is_ignored ... ok
 test edit::tests::factory_preset_is_one_action_reporting_every_change ... ok
-test edit::tests::history_is_bounded ... ok
-test edit::tests::host_automation_updates_readout_without_feedback_and_invalidates_history ... ok
-test edit::tests::host_change_during_a_drag_does_not_record_a_bogus_entry ... ok
 test edit::tests::host_restore_replaces_everything_and_clears_history ... ok
-test dsp::spectral::tests::hostile_control_is_sanitized ... ok
-test analysis::tests::spectral_helpers_find_a_tone ... ok
 test edit::tests::morph_drag_emits_constituent_gestures_and_one_undo_entry ... ok
-test dsp::grains::tests::reverse_grain_plays_history_backwards ... ok
-test edit::tests::morph_midpoint_interpolates_and_stepped_values_follow_the_heaviest_corner ... ok
-test edit::tests::mutate_is_deterministic_and_respects_locks ... ok
-test edit::tests::mutate_zero_is_a_strict_noop_and_low_is_a_nudge ... ok
-test edit::tests::single_edit_emits_one_gesture_and_one_undo_entry ... ok
-test edit::tests::imported_preset_applies_model_data_and_never_engages_freeze ... ok
+test edit::tests::host_change_during_a_drag_does_not_record_a_bogus_entry ... ok
+test edit::tests::history_is_bounded ... ok
 test edit::tests::morph_needs_all_corners_and_reproduces_them_exactly ... ok
+test edit::tests::host_automation_updates_readout_without_feedback_and_invalidates_history ... ok
+test edit::tests::mutate_is_deterministic_and_respects_locks ... ok
+test edit::tests::imported_preset_applies_model_data_and_never_engages_freeze ... ok
+test dsp::spectral::tests::live_layer_follows_input_level_and_stereo ... ok
 test edit::tests::unlocking_lets_mutate_move_a_protected_control_without_reshuffling_others ... ok
+test edit::tests::mutate_zero_is_a_strict_noop_and_low_is_a_nudge ... ok
+test edit::tests::morph_midpoint_interpolates_and_stepped_values_follow_the_heaviest_corner ... ok
 test engine::tests::contractions_never_amplify ... ok
+test dsp::spectral::tests::release_decays_and_clear_silences_and_rearms ... ok
+test edit::tests::single_edit_emits_one_gesture_and_one_undo_entry ... ok
 test engine::tests::hadamard_is_orthonormal ... ok
-test modes::tests::blend_reaches_target ... ok
-test engine::tests::injection_and_tap_vectors_are_orthogonal_per_tank ... ok
+test engine::tests::rejects_unsupported_specs ... ok
 test modes::tests::profiles_are_distinct_and_bounded ... ok
-test params::tests::enums_round_consistently ... ok
-test params::tests::conversions_roundtrip_and_clamp ... ok
-test params::tests::seed_and_root_are_exact_integers ... ok
-test params::tests::stable_schema_snapshot ... ok
-test params::tests::plain_values_a_host_sets_read_back_exactly ... ok
-test params::tests::table_is_in_id_order_with_unique_keys ... ok
-test params::tests::text_roundtrip ... ok
+test dsp::grains::tests::same_seed_same_cloud_different_seed_differs ... ok
+test modes::tests::blend_reaches_target ... ok
 test presets::tests::contract_values ... ok
 test presets::tests::thirteen_unique_presets_with_freeze_off ... ok
+test rt::tests::edit_event_packs_exactly_enough ... ok
+test params::tests::seed_and_root_are_exact_integers ... ok
+test params::tests::enums_round_consistently ... ok
+test params::tests::stable_schema_snapshot ... ok
+test params::tests::conversions_roundtrip_and_clamp ... ok
+test params::tests::table_is_in_id_order_with_unique_keys ... ok
+test params::tests::text_roundtrip ... ok
+test params::tests::plain_values_a_host_sets_read_back_exactly ... ok
+test engine::tests::injection_and_tap_vectors_are_orthogonal_per_tank ... ok
+test dsp::pitch::tests::shifts_up_down_and_fractionally ... ok
 test rt::tests::meter_accumulates_until_taken ... ok
 test rt::tests::queue_is_fifo_bounded_and_reports_full ... ok
-test rt::tests::edit_event_packs_exactly_enough ... ok
-test rt::tests::mailbox_delivers_whole_sets_once ... ok
 test rt::tests::shared_params_track_external_changes_only ... ok
-test dsp::spectral::tests::capture_on_silence_holds_silence_and_armed_waits_for_sound ... ok
-test rt::tests::queue_survives_a_real_producer_and_consumer ... ok
-test engine::tests::rejects_unsupported_specs ... ok
-test dsp::spectral::tests::live_layer_follows_input_level_and_stereo ... ok
-test state::tests::out_of_range_values_are_clamped_and_stepped_values_rounded ... ok
-test state::tests::rejects_known_fields_of_the_wrong_type ... ok
 test state::tests::document_contains_no_audio_and_stays_small ... ok
 test state::tests::missing_fields_default_and_unknown_keys_are_tolerated ... ok
+test state::tests::out_of_range_values_are_clamped_and_stepped_values_rounded ... ok
 test state::tests::preset_roundtrip_and_type_separation ... ok
-test state::tests::rejects_wrong_identity_type_and_version ... ok
-test state::tests::size_limit_is_enforced_before_parsing ... ok
+test rt::tests::mailbox_delivers_whole_sets_once ... ok
 test state::tests::roundtrip_is_exact ... ok
-test state::tests::rejects_malformed_documents ... ok
-test dsp::filters::tests::band_decay_is_bounded_for_random_gains ... ok
-test dsp::pitch::tests::shifts_up_down_and_fractionally ... ok
-test dsp::grains::tests::same_seed_same_cloud_different_seed_differs ... ok
-test dsp::spectral::tests::release_decays_and_clear_silences_and_rearms ... ok
+test state::tests::size_limit_is_enforced_before_parsing ... ok
 test dsp::pitch::tests::output_peak_never_exceeds_input_peak ... ok
-test dsp::grains::tests::never_reads_unwritten_or_future_audio ... ok
-test dsp::spectral::tests::freeze_holds_pitch_and_level_then_ignores_new_input ... ok
-test dsp::grains::tests::pool_is_bounded_and_buses_are_convex ... ok
+test state::tests::rejects_wrong_identity_type_and_version ... ok
+test state::tests::rejects_known_fields_of_the_wrong_type ... ok
+test state::tests::rejects_malformed_documents ... ok
 test dsp::resonator::tests::bank_never_exceeds_unity_gain ... ok
+test rt::tests::queue_survives_a_real_producer_and_consumer ... ok
+test dsp::grains::tests::never_reads_unwritten_or_future_audio ... ok
+test dsp::grains::tests::pool_is_bounded_and_buses_are_convex ... ok
+test dsp::spectral::tests::freeze_holds_pitch_and_level_then_ignores_new_input ... ok
 test dsp::spectral::tests::frozen_level_is_stable_under_phase_diffusion ... ok
 
-test result: ok. 83 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 83 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
 
      Running tests/eh01_modes_presets.rs (target/debug/deps/eh01_modes_presets-22b8fa929ad99fad)
 
@@ -150,7 +148,7 @@ test presets_sound_different_from_each_other ... ok
 test all_ten_modes_render_finite_nonzero_wet ... ok
 test all_thirteen_presets_render_finite_nonzero_wet ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.33s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.34s
 
      Running tests/eh02_stereo_space.rs (target/debug/deps/eh02_stereo_space-7f4f38eb0af2118a)
 
@@ -163,18 +161,18 @@ test predelay_moves_the_wet_onset_by_the_requested_time_within_one_sample ... ok
 test band_controls_shorten_their_band_only ... ok
 test rt60_matches_decay_within_20_percent_in_the_calibrated_linear_case ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.27s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.99s
 
      Running tests/eh03_pitch.rs (target/debug/deps/eh03_pitch-768c6322b8a8a5f9)
 
 running 5 tests
-test octave_up_cascades_f_to_2f_then_4f ... ok
 test octave_down_cascades_f_to_half_then_quarter ... ok
+test octave_up_cascades_f_to_2f_then_4f ... ok
 test shimmer_off_removes_the_cascade ... ok
 test shimmer_amount_scales_the_shifted_share ... ok
 test fractional_intervals_land_within_30_cents ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
 
      Running tests/eh04_grains.rs (target/debug/deps/eh04_grains-23e9deee7fb23867)
 
@@ -188,7 +186,7 @@ test same_seed_state_and_events_are_bit_identical ... ok
 test time_warp_reshapes_the_envelope_in_both_directions ... ok
 test pool_never_exceeds_32_grains_at_maximum_settings ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.42s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
 
      Running tests/eh05_modes.rs (target/debug/deps/eh05_modes-2462fd37808c520c)
 
@@ -196,7 +194,7 @@ running 2 tests
 test resonator_peaks_sit_on_the_root_and_its_partials_and_follow_the_root ... ok
 test modes_have_distinct_measurable_identities ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.47s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.98s
 
      Running tests/eh06_freeze.rs (target/debug/deps/eh06_freeze-86de0870c2c2d331)
 
@@ -212,7 +210,7 @@ test tail_estimate_is_finite_conservative_and_tracks_decay ... ok
 test frozen_chord_sustains_for_over_a_minute_at_a_stable_level_and_pitch ... ok
 test release_fades_back_to_the_live_tail_and_eventually_to_silence ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.82s
 
      Running tests/eh07_safety.rs (target/debug/deps/eh07_safety-8f52dab78e7cb519)
 
@@ -227,9 +225,10 @@ test extreme_sample_rates_stay_bounded_under_hostile_use ... ok
 test randomized_automation_of_every_parameter_stays_bounded ... ok
 test maximal_settings_stay_finite_and_below_the_wet_ceiling_in_every_mode ... ok
 test representative_patch_decays_below_minus_80_db ... ok
+test no_self_sustain_after_hostile_use_and_the_limiters_recover has been running for over 60 seconds
 test no_self_sustain_after_hostile_use_and_the_limiters_recover ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.94s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 64.12s
 
      Running tests/eh08_partition.rs (target/debug/deps/eh08_partition-8c8fbcf2e37ff0ca)
 
@@ -240,21 +239,21 @@ test mode_change_keeps_the_existing_tail ... ok
 test output_is_identical_for_every_block_partition ... ok
 test a_parameter_change_has_no_effect_before_its_sample ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.41s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.72s
 
      Running tests/eh09_realtime.rs (target/debug/deps/eh09_realtime-aa65f0b5d440ee2a)
 
 running 8 tests
 test the_guard_itself_detects_heap_use ... ok
-test audio_modules_contain_no_blocking_or_formatting_constructs ... ok
 test unsupported_specs_are_rejected_explicitly ... ok
+test audio_modules_contain_no_blocking_or_formatting_constructs ... ok
 test grains_and_fft_were_really_running_under_the_guard ... ok
 test reprepare_and_reset_start_clean ... ok
 test instances_are_independent ... ok
 test every_supported_rate_prepares_within_the_memory_budget_and_renders ... ok
 test audio_path_never_touches_the_heap ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.00s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.20s
 
      Running tests/eh10_state.rs (target/debug/deps/eh10_state-32982ec50ff0363c)
 
@@ -265,14 +264,14 @@ test rejected_documents_leave_the_current_patch_untouched ... ok
 test preset_file_roundtrip_reproduces_the_sound_and_wrong_types_are_refused ... ok
 test state_roundtrip_restores_every_control_and_the_same_sound ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
 
      Running unittests src/lib.rs (target/debug/deps/eh_editor-b58d387c9a9a46e1)
 
 running 4 tests
 test library::tests::invalid_and_oversized_files_are_refused ... ok
-test library::tests::save_list_load_roundtrip_without_leftovers ... ok
 test library::tests::names_are_sanitized_and_empty_names_refused ... ok
+test library::tests::save_list_load_roundtrip_without_leftovers ... ok
 test library::tests::never_overwrites_without_confirmation ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
@@ -281,26 +280,26 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 13 tests
 test space_selector_changes_the_mode_through_a_gesture ... ok
+test choosing_a_preset_is_one_undoable_action_reported_to_the_host ... ok
 test simple_view_shows_the_macros_and_advanced_is_behind_a_disclosure ... ok
 test two_editors_never_edit_each_others_instance ... ok
-test choosing_a_preset_is_one_undoable_action_reported_to_the_host ... ok
 test dragging_a_slider_is_one_gesture_and_one_undo_step ... ok
 test host_automation_updates_the_readout_without_feedback_and_strips_undo ... ok
 test mutate_respects_zero_amount_and_individual_locks ... ok
 test preset_files_save_load_and_reject_through_the_ui ... ok
-test layout_survives_minimum_and_large_sizes_and_scaling ... ok
 test freeze_button_toggles_the_parameter_and_shows_the_true_engine_state ... ok
+test layout_survives_minimum_and_large_sizes_and_scaling ... ok
 test morph_pad_is_disabled_until_all_corners_exist_then_interpolates ... ok
 test every_preset_and_every_space_can_be_chosen_from_the_real_menus ... ok
 test meters_show_real_engine_peaks_and_protection_and_go_stale_honestly ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
 
      Running unittests src/lib.rs (target/debug/deps/event_horizon_vst3-96ef276350533a8e)
 
 running 2 tests
-test util::tests::try_cell_never_gives_two_guards ... ok
 test util::tests::strings_are_bounded_and_terminated ... ok
+test util::tests::try_cell_never_gives_two_guards ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -319,14 +318,14 @@ test audio_and_sample_accurate_automation_match_the_engine_for_any_block_size ..
 test tail_follows_decay_and_freeze ... ok
 test saved_freeze_reopens_armed_and_state_loaded_while_active_applies ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
 
      Running tests/eh13_vst3_gui.rs (target/debug/deps/eh13_vst3_gui-616be5cd96b3c52f)
 
 running 1 test
 test view_embeds_resizes_and_tears_down_in_a_native_parent ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
 
      Running unittests src/main.rs (target/debug/deps/xtask-011d7df60f236e2b)
 

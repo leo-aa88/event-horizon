@@ -1,0 +1,43 @@
+name: Feature request
+description: Suggest something Event Horizon should do.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Event Horizon is an experimental reverb and spatial instrument, not a toolbox of
+        utilities: the best requests describe the sound or the playing experience you want, not
+        a setting. Parameter IDs and saved sessions stay compatible, so new controls are added
+        carefully.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The sound or workflow you are after, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+      description: How you imagine it sounding or working. References to records, instruments or other effects are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Sound (spaces, transforms, freeze)
+        - Presets
+        - Editor (controls, Mutate, Morph, meters)
+        - Automation and host integration
+        - Preset files and sessions
+        - Platforms, formats and packaging
+        - Other

@@ -50,7 +50,7 @@ impl HostHandlers for SmokeHost {
     type AudioProcessor<'a> = ();
 }
 
-fn smoke_clap(path: &Path) -> Res<()> {
+fn smoke_clap(path: &Path, version: &str) -> Res<()> {
     println!("CLAP  {}", path.display());
     // SAFETY: loads the plugin binary the user asked to verify; a broken
     // file fails to load or fails the checks below.
@@ -62,6 +62,12 @@ fn smoke_clap(path: &Path) -> Res<()> {
         return Err(format!("unexpected plugin IDs {ids:?}").into());
     }
     println!("  ok  one plugin, id {}", ids[0]);
+    let reported: Vec<String> =
+        factory.plugin_descriptors().filter_map(|d| d.version().map(|v| v.to_string_lossy().into_owned())).collect();
+    if reported != [version] {
+        return Err(format!("the plugin reports version {reported:?}, expected {version}").into());
+    }
+    println!("  ok  reports version {version}");
     let info = HostInfo::new("eh-abi-smoke", "event-horizon", "https://example.invalid", "0")?;
     let mut plugin = PluginInstance::<SmokeHost>::new(|_| Shared, |_| (), &entry, &CString::new(eh_core::CLAP_ID)?, &info)?;
     let cfg = PluginAudioConfiguration { sample_rate: FS, min_frames_count: 1, max_frames_count: BLOCK as u32 };
@@ -115,7 +121,7 @@ fn vst3_binary(path: &Path) -> Res<PathBuf> {
     }
 }
 
-fn smoke_vst3(path: &Path) -> Res<()> {
+fn smoke_vst3(path: &Path, version: &str) -> Res<()> {
     let binary = vst3_binary(path)?;
     println!("VST3  {}", binary.display());
     // SAFETY: loads the plugin binary the user asked to verify and calls its
@@ -156,6 +162,19 @@ fn smoke_vst3(path: &Path) -> Res<()> {
             return Err("controller class ID differs from the recorded constant".into());
         }
         println!("  ok  GetPluginFactory: 2 classes with the recorded class IDs");
+        let factory2 = factory.cast::<IPluginFactory2>().ok_or("no IPluginFactory2")?;
+        for index in 0..2 {
+            let mut info2: PClassInfo2 = std::mem::zeroed();
+            if factory2.getClassInfo2(index, &mut info2) != kResultOk {
+                return Err("getClassInfo2 failed".into());
+            }
+            let reported: String = info2.version.iter().take_while(|c| **c != 0).map(|c| *c as u8 as char).collect();
+            if reported != version {
+                return Err(format!("class {index} reports version {reported:?}, expected {version}").into());
+            }
+        }
+        println!("  ok  both classes report version {version}");
+        drop(factory2);
 
         let mut obj: *mut c_void = std::ptr::null_mut();
         let iid = std::ptr::from_ref(&IComponent::IID).cast();
@@ -237,11 +256,14 @@ pub fn smoke(args: &Args) -> Res<()> {
     if clap.is_none() && vst3.is_none() {
         return Err("give --clap <file> and/or --vst3 <bundle or file>".into());
     }
+    // The version the binaries must report: the release version when given,
+    // otherwise the version of this workspace.
+    let version = args.get("--expect-version").unwrap_or(eh_core::VERSION);
     if let Some(p) = clap {
-        smoke_clap(Path::new(p))?;
+        smoke_clap(Path::new(p), version)?;
     }
     if let Some(p) = vst3 {
-        smoke_vst3(Path::new(p))?;
+        smoke_vst3(Path::new(p), version)?;
     }
     println!("ABI smoke test passed");
     Ok(())
