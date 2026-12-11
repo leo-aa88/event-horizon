@@ -1,0 +1,33 @@
+{
+  "catalog": "/tmp/claude-1000/-home-leonardo-GitHub-event-horizon/71cff317-edf8-49e1-b66b-0c667c5f2c6f/scratchpad/rawdawg-home/.config/rawdawg/plugins.json",
+  "candidates": 2,
+  "scanned": 2,
+  "quarantined": 0,
+  "unchanged": 0,
+  "pruned": 0,
+  "plugins": [
+    {
+      "format": "clap",
+      "id": "com.leo-aa88.event-horizon",
+      "name": "Event Horizon",
+      "vendor": "leo-aa88",
+      "version": "0.1.0",
+      "path": "/tmp/claude-1000/-home-leonardo-GitHub-event-horizon/71cff317-edf8-49e1-b66b-0c667c5f2c6f/scratchpad/rawdawg-home/.clap/Event Horizon.clap",
+      "instrument": false,
+      "effect": true,
+      "gui": true
+    },
+    {
+      "format": "vst3",
+      "id": "004143616AAF28E0B1A796E7250F1D1B",
+      "name": "Event Horizon",
+      "vendor": "leo-aa88",
+      "version": "0.1.0",
+      "path": "/tmp/claude-1000/-home-leonardo-GitHub-event-horizon/71cff317-edf8-49e1-b66b-0c667c5f2c6f/scratchpad/rawdawg-home/.vst3/Event Horizon.vst3",
+      "instrument": false,
+      "effect": true,
+      "gui": true
+    }
+  ],
+  "quarantine": []
+}

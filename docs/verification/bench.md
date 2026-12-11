@@ -8,59 +8,59 @@ Times are microseconds per `process` call of one block; deadline = block length 
 
 | Mode | p50 | p95 | p99 | max |
 |---|---:|---:|---:|---:|
-| Nebula | 217 | 247 | 297 | 526 |
-| Event Horizon | 217 | 272 | 383 | 1138 |
-| Ascension | 214 | 246 | 357 | 1864 |
-| Quantum Foam | 209 | 241 | 364 | 595 |
-| Dark Matter | 211 | 247 | 332 | 529 |
-| Wormhole | 209 | 238 | 303 | 595 |
-| Hyperspace | 213 | 258 | 400 | 728 |
-| Parallel Universe | 213 | 252 | 364 | 516 |
-| Singularity | 213 | 262 | 359 | 688 |
-| Alien Cathedral | 215 | 238 | 295 | 450 |
+| Nebula | 216 | 253 | 321 | 864 |
+| Event Horizon | 209 | 240 | 338 | 572 |
+| Ascension | 211 | 230 | 306 | 436 |
+| Quantum Foam | 200 | 243 | 310 | 484 |
+| Dark Matter | 205 | 259 | 371 | 479 |
+| Wormhole | 214 | 299 | 387 | 682 |
+| Hyperspace | 209 | 237 | 295 | 555 |
+| Parallel Universe | 210 | 233 | 313 | 479 |
+| Singularity | 209 | 247 | 374 | 566 |
+| Alien Cathedral | 207 | 238 | 326 | 454 |
 
-Worst mode: **Hyperspace**.
+Worst mode: **Wormhole**.
 
 ## One instance
 
 | Rate | Block | Workload | p50 | p95 | p99 | max | Deadline | p99 / deadline | Engine memory |
 |---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| 48000 | 256 | default patch | 159 | 184 | 311 | 554 | 5333 | 5.8 % | 5.4 MiB |
-| 48000 | 256 | all transforms max, worst mode | 217 | 265 | 424 | 648 | 5333 | 8.0 % | 5.4 MiB |
-| 48000 | 64 | default patch | 32 | 78 | 88 | 385 | 1333 | 6.6 % | 5.4 MiB |
-| 48000 | 64 | all transforms max, worst mode | 52 | 74 | 105 | 489 | 1333 | 7.9 % | 5.4 MiB |
-| 48000 | 32 | default patch | 15 | 58 | 65 | 351 | 667 | 9.8 % | 5.4 MiB |
-| 48000 | 32 | all transforms max, worst mode | 25 | 45 | 60 | 271 | 667 | 9.0 % | 5.4 MiB |
-| 48000 | 1024 | default patch | 574 | 668 | 849 | 1027 | 21333 | 4.0 % | 5.4 MiB |
-| 48000 | 1024 | all transforms max, worst mode | 879 | 1043 | 1310 | 1867 | 21333 | 6.1 % | 5.4 MiB |
-| 44100 | 256 | default patch | 162 | 203 | 302 | 527 | 5805 | 5.2 % | 5.4 MiB |
-| 44100 | 256 | all transforms max, worst mode | 215 | 262 | 396 | 702 | 5805 | 6.8 % | 5.4 MiB |
-| 96000 | 256 | default patch | 124 | 225 | 298 | 655 | 2667 | 11.2 % | 10.8 MiB |
-| 96000 | 256 | all transforms max, worst mode | 205 | 267 | 376 | 1879 | 2667 | 14.1 % | 10.8 MiB |
-| 192000 | 256 | default patch | 121 | 314 | 375 | 815 | 1333 | 28.1 % | 21.7 MiB |
-| 192000 | 256 | all transforms max, worst mode | 204 | 330 | 391 | 841 | 1333 | 29.3 % | 21.7 MiB |
-| 192000 | 64 | default patch | 30 | 42 | 225 | 998 | 333 | 67.4 % | 21.7 MiB |
-| 192000 | 64 | all transforms max, worst mode | 50 | 69 | 177 | 530 | 333 | 53.2 % | 21.7 MiB |
+| 48000 | 256 | default patch | 144 | 166 | 238 | 1361 | 5333 | 4.5 % | 5.4 MiB |
+| 48000 | 256 | all transforms max, worst mode | 212 | 254 | 353 | 661 | 5333 | 6.6 % | 5.4 MiB |
+| 48000 | 64 | default patch | 32 | 56 | 63 | 336 | 1333 | 4.7 % | 5.4 MiB |
+| 48000 | 64 | all transforms max, worst mode | 52 | 66 | 100 | 434 | 1333 | 7.5 % | 5.4 MiB |
+| 48000 | 32 | default patch | 16 | 39 | 44 | 285 | 667 | 6.5 % | 5.4 MiB |
+| 48000 | 32 | all transforms max, worst mode | 25 | 35 | 43 | 334 | 667 | 6.4 % | 5.4 MiB |
+| 48000 | 1024 | default patch | 567 | 701 | 913 | 1334 | 21333 | 4.3 % | 5.4 MiB |
+| 48000 | 1024 | all transforms max, worst mode | 821 | 963 | 1117 | 1455 | 21333 | 5.2 % | 5.4 MiB |
+| 44100 | 256 | default patch | 153 | 174 | 259 | 1105 | 5805 | 4.5 % | 5.4 MiB |
+| 44100 | 256 | all transforms max, worst mode | 213 | 252 | 367 | 596 | 5805 | 6.3 % | 5.4 MiB |
+| 96000 | 256 | default patch | 155 | 179 | 255 | 1004 | 2667 | 9.6 % | 10.8 MiB |
+| 96000 | 256 | all transforms max, worst mode | 210 | 244 | 343 | 690 | 2667 | 12.9 % | 10.8 MiB |
+| 192000 | 256 | default patch | 122 | 226 | 279 | 493 | 1333 | 20.9 % | 21.7 MiB |
+| 192000 | 256 | all transforms max, worst mode | 201 | 275 | 383 | 2949 | 1333 | 28.8 % | 21.7 MiB |
+| 192000 | 64 | default patch | 29 | 117 | 130 | 477 | 333 | 38.9 % | 21.7 MiB |
+| 192000 | 64 | all transforms max, worst mode | 49 | 104 | 120 | 1322 | 333 | 36.1 % | 21.7 MiB |
 
 ## Targets at 48 kHz / 256 frames
 
 | Target | Measured | Result |
 |---|---:|---|
-| default p99 <= 400 us | 311 us | PASS |
-| default patch: max < 5333 us (callback deadline) | 554 us | PASS |
-| max transforms p99 <= 1000 us | 424 us | PASS |
-| all transforms max, worst mode: max < 5333 us (callback deadline) | 648 us | PASS |
+| default p99 <= 400 us | 238 us | PASS |
+| default patch: max < 5333 us (callback deadline) | 1361 us | PASS |
+| max transforms p99 <= 1000 us | 353 us | PASS |
+| all transforms max, worst mode: max < 5333 us (callback deadline) | 661 us | PASS |
 
 ## Several instances in one callback (48 kHz, 256 frames, default patch)
 
 | Instances | p50 | p99 | max | p99 / deadline |
 |---:|---:|---:|---:|---:|
-| 1 | 159 | 267 | 464 | 5.0 % |
-| 4 | 655 | 982 | 1224 | 18.4 % |
-| 8 | 1331 | 1918 | 2568 | 36.0 % |
-| 16 | 2686 | 3362 | 4357 | 63.0 % |
-| 32 | 5565 | 7533 | 11757 | 141.2 % |
+| 1 | 148 | 270 | 490 | 5.1 % |
+| 4 | 605 | 896 | 1236 | 16.8 % |
+| 8 | 1157 | 1614 | 2861 | 30.3 % |
+| 16 | 2461 | 4331 | 5639 | 81.2 % |
+| 32 | 4999 | 7204 | 9278 | 135.1 % |
 
-Process RSS at the end of the run: 178.5 MiB.
+Process RSS at the end of the run: 178.6 MiB.
 
 Not covered here: real audio device xruns (no audio device in this environment).

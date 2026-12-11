@@ -4,6 +4,7 @@
 //!
 //! Needs an X display (a real one, XWayland or Xvfb). Without one the test
 //! reports NOT RUN and returns; with `EH_REQUIRE_DISPLAY` set it fails.
+#![allow(clippy::unnecessary_mut_passed)] // host extension wrappers differ in which calls take `&mut`
 #![cfg(target_os = "linux")]
 
 use clack_extensions::gui::{GuiApiType, GuiConfiguration, GuiSize, HostGui, HostGuiImpl, PluginGui, Window};

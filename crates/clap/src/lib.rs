@@ -23,8 +23,8 @@ use clack_extensions::gui::{
 };
 use clack_extensions::latency::{PluginLatency, PluginLatencyImpl};
 use clack_extensions::params::{
-    HostParams, ParamDisplayWriter, ParamInfo, ParamInfoFlags, ParamInfoWriter, PluginAudioProcessorParams, PluginMainThreadParams,
-    PluginParams,
+    HostParams, ParamDisplayWriter, ParamInfo, ParamInfoFlags, ParamInfoWriter, ParamRescanFlags, PluginAudioProcessorParams,
+    PluginMainThreadParams, PluginParams,
 };
 use clack_extensions::state::{HostState, PluginState, PluginStateImpl};
 use clack_extensions::tail::{HostTail, PluginTail, PluginTailImpl, TailLength};
@@ -692,6 +692,12 @@ impl PluginStateImpl for MainThread<'_> {
         core.model.lock().unwrap_or_else(|p| p.into_inner()).host_restored(state.clone());
         core.params.set_all_from_host(&state.params);
         core.mailbox.post(&state.params);
+        drop(_writer);
+        // Parameter values changed without the host asking for it: CLAP
+        // requires the plugin to tell the host to re-read them.
+        if let Some(ext) = self.host.get_extension::<HostParams>() {
+            ext.rescan(&self.host, ParamRescanFlags::VALUES);
+        }
         Ok(())
     }
 }

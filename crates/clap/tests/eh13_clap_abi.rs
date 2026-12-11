@@ -2,6 +2,7 @@
 //! with `dlopen` through its real `clap_entry` and driven by a small host
 //! (clack-host). Nothing here calls the engine directly except to compute
 //! the expected output.
+#![allow(clippy::unnecessary_mut_passed)] // host extension wrappers differ in which calls take `&mut`
 
 use clack_extensions::audio_ports::{AudioPortFlags, AudioPortInfoBuffer, AudioPortType, PluginAudioPorts};
 use clack_extensions::latency::PluginLatency;
@@ -459,7 +460,9 @@ fn state_roundtrips_and_malformed_state_is_rejected_atomically() {
     // A fresh instance restored from it reads back every value and renders
     // exactly what the engine renders from those values.
     let mut b = instantiate(&entry);
+    assert_eq!(b.counters.rescans.load(Ordering::Relaxed), 0);
     assert!(load(&mut b, &bytes));
+    assert_eq!(b.counters.rescans.load(Ordering::Relaxed), 1, "after a state load the host must be asked to rescan parameter values");
     for d in DESCRIPTORS.iter() {
         assert!((value(&mut b, d.id) - parsed.params.plain(d.id)).abs() < 1e-9, "{}", d.key);
     }
@@ -481,8 +484,10 @@ fn state_roundtrips_and_malformed_state_is_rejected_atomically() {
         vec![b' '; eh_core::state::MAX_STATE_BYTES + 100],
     ];
     b.plugin.deactivate(started.stop_processing());
+    let rescans = b.counters.rescans.load(Ordering::Relaxed);
     for (i, r) in rejects.iter().enumerate() {
         assert!(!load(&mut b, r), "malformed state {i} was accepted");
+        assert_eq!(b.counters.rescans.load(Ordering::Relaxed), rescans, "a rejected state must not trigger a rescan");
         assert_eq!(save(&mut b), bytes, "malformed state {i} changed the plugin");
     }
 
@@ -566,13 +571,13 @@ fn flush_updates_parameters_while_inactive() {
 #[test]
 fn unsupported_configurations_are_refused() {
     let entry = load_entry();
-    for rate in [8_000.0, 1_000_000.0, 0.0] {
+    for rate in [500.0, 1_000_000.0, 0.0] {
         let mut inst = instantiate(&entry);
         let cfg = PluginAudioConfiguration { sample_rate: rate, min_frames_count: 1, max_frames_count: 256 };
         assert!(inst.plugin.activate(|_, _| HostAudio(inst.counters.clone()), cfg).is_err(), "sample rate {rate} was accepted");
     }
     // Supported rates all activate, and can be re-activated.
-    for rate in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0, 384_000.0] {
+    for rate in [8_000.0, 44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0, 384_000.0] {
         let mut inst = instantiate(&entry);
         for _ in 0..2 {
             let cfg = PluginAudioConfiguration { sample_rate: rate, min_frames_count: 1, max_frames_count: 8192 };

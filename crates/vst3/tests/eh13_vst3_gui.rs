@@ -3,6 +3,7 @@
 //!
 //! Needs an X display. Without one the test reports NOT RUN and returns;
 //! with `EH_REQUIRE_DISPLAY` set it fails.
+#![allow(clippy::unnecessary_cast)] // binding integer types differ per platform
 #![cfg(target_os = "linux")]
 #![allow(non_snake_case)]
 
@@ -140,13 +141,13 @@ fn view_embeds_resizes_and_tears_down_in_an_x11_parent() {
     unsafe {
         assert_eq!(controller.initialize(std::ptr::null_mut()), kResultOk);
         assert_eq!(controller.setComponentHandler(handler.as_ptr()), kResultOk);
-        assert!(controller.createView(b"not-an-editor\0".as_ptr().cast()).is_null(), "only the editor view exists");
+        assert!(controller.createView(c"not-an-editor".as_ptr()).is_null(), "only the editor view exists");
 
         for round in 0..3 {
-            let view = ComPtr::from_raw(controller.createView(b"editor\0".as_ptr().cast())).expect("createView editor");
+            let view = ComPtr::from_raw(controller.createView(c"editor".as_ptr())).expect("createView editor");
             assert_eq!(view.isPlatformTypeSupported(X11.as_ptr().cast()), kResultTrue);
-            assert_eq!(view.isPlatformTypeSupported(b"HWND\0".as_ptr().cast()), kResultFalse);
-            assert_eq!(view.isPlatformTypeSupported(b"NSView\0".as_ptr().cast()), kResultFalse);
+            assert_eq!(view.isPlatformTypeSupported(c"HWND".as_ptr()), kResultFalse);
+            assert_eq!(view.isPlatformTypeSupported(c"NSView".as_ptr()), kResultFalse);
             assert_eq!(view.setFrame(frame.as_ptr()), kResultOk);
             let mut rect = ViewRect { left: 0, top: 0, right: 0, bottom: 0 };
             assert_eq!(view.getSize(&mut rect), kResultOk);
@@ -157,7 +158,7 @@ fn view_embeds_resizes_and_tears_down_in_an_x11_parent() {
             assert_eq!((small.right, small.bottom), (420, 320), "minimum size");
 
             // Wrong platform type or null parent: refused, nothing created.
-            assert_ne!(view.attached(host.window as usize as *mut c_void, b"HWND\0".as_ptr().cast()), kResultOk);
+            assert_ne!(view.attached(host.window as usize as *mut c_void, c"HWND".as_ptr()), kResultOk);
             assert_ne!(view.attached(std::ptr::null_mut(), X11.as_ptr().cast()), kResultOk);
             assert!(host.children().is_empty());
 
@@ -192,7 +193,7 @@ fn view_embeds_resizes_and_tears_down_in_an_x11_parent() {
         }
 
         // Releasing the view while attached closes the editor too.
-        let view = ComPtr::from_raw(controller.createView(b"editor\0".as_ptr().cast())).unwrap();
+        let view = ComPtr::from_raw(controller.createView(c"editor".as_ptr())).unwrap();
         assert_eq!(view.setFrame(frame.as_ptr()), kResultOk);
         assert_eq!(view.attached(host.window as usize as *mut c_void, X11.as_ptr().cast()), kResultOk);
         assert!(host.wait(WAIT, &pump, |h| !h.children().is_empty()));

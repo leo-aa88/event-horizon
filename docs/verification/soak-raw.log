@@ -1,0 +1,4 @@
+soak: 4 instances, 30 min wall clock, 48 kHz / 256, randomized automation; machine: 12th Gen Intel(R) Core(TM) i7-12650H; linux x86_64; 16 logical CPUs
+soak: 300 s, 350455 blocks, RSS Some(27948) KiB, worst block 24477 us, peak 0.980
+soak: 600 s, 694722 blocks, RSS Some(29236) KiB, worst block 24477 us, peak 0.980
+soak: 900 s, 1031122 blocks, RSS Some(30556) KiB, worst block 24477 us, peak 0.980

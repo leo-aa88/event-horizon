@@ -2,7 +2,7 @@
 //! `dlopen`, its factory is obtained from the exported `GetPluginFactory`,
 //! and the processor and controller are driven through their COM
 //! interfaces by a small host written in this file.
-
+#![allow(clippy::unnecessary_cast)] // binding integer types differ per platform
 #![allow(non_snake_case)]
 
 use eh_core::edit::{EditModel, RecordingSink};
@@ -511,10 +511,10 @@ fn buses_are_one_stereo_pair_and_other_layouts_are_refused() {
         assert_eq!(p.processor.setupProcessing(&mut setup64), kResultFalse, "64-bit processing must be refused, not misprocessed");
         assert_eq!(p.processor.getLatencySamples(), 0);
     }
-    for rate in [8_000.0, 1_000_000.0, 0.0] {
+    for rate in [500.0, 1_000_000.0, 0.0] {
         assert_ne!(activate(&p, rate, 512), kResultOk, "sample rate {rate} was accepted");
     }
-    for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0, 384_000.0] {
+    for rate in [8_000.0, 44_100.0, 48_000.0, 96_000.0, 192_000.0, 384_000.0] {
         assert_eq!(activate(&p, rate, 8192), kResultOk, "sample rate {rate}");
         deactivate(&p);
     }
@@ -593,6 +593,12 @@ fn audio_and_sample_accurate_automation_match_the_engine_for_any_block_size() {
 fn tail_follows_decay_and_freeze() {
     let m = load_module();
     let p = instantiate(&m);
+    // SAFETY: plain query.
+    let before_activation = unsafe { p.processor.getTailSamples() };
+    assert!(
+        before_activation > 48_000 && before_activation != kInfiniteTail,
+        "hosts that ask before activation must get the real estimate, got {before_activation}"
+    );
     assert_eq!(activate(&p, FS, 512), kResultOk);
     // SAFETY: plain query.
     let tail = || unsafe { p.processor.getTailSamples() };

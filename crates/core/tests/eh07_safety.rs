@@ -222,3 +222,43 @@ fn bypass_is_exact_dry_after_the_crossfade_and_keeps_the_tail() {
     assert!(diff > 1.0e-3, "tail did not survive the bypass: {diff}");
     assert_eq!(e.latency_samples(), 0);
 }
+
+#[test]
+fn extreme_sample_rates_stay_bounded_under_hostile_use() {
+    // Rates far outside the tuned 44.1-192 kHz range are accepted (hosts
+    // and validators try them); they must be just as safe.
+    for rate in [1_000.0f64, 3_000.0, 8_000.0, 12_345.6, 768_000.0] {
+        for mode in [0usize, 3, 6, 8] {
+            let mut e = Engine::new(PrepareSpec { sample_rate: rate, max_block: 256 }, &maxed(mode)).unwrap();
+            let n = (rate * if rate > 400_000.0 { 0.5 } else { 4.0 }) as usize;
+            let input = hostile_signal(3, n, 17);
+            let events = [
+                ev(n / 4, P::Mode, ((mode + 5) % 10) as f64),
+                ev(n / 3, P::Freeze, 1.0),
+                ev(n / 2, P::Size, 0.5),
+                ev(2 * n / 3, P::Freeze, 0.0),
+            ];
+            let out = analysis::render_with(&mut e, &input, &events, &[1, 64, 256, 7]);
+            assert!(out.all_finite(), "{rate} Hz mode {mode}: non-finite output");
+            assert!(out.peak() <= 1.0, "{rate} Hz mode {mode}: peak {}", out.peak());
+            assert_eq!(e.take_meter().poison_resets, 0, "{rate} Hz mode {mode}");
+            assert!(out.rms() > 1.0e-4, "{rate} Hz mode {mode}: no wet output");
+        }
+    }
+}
+
+#[test]
+fn subnormal_input_is_passed_dry_but_never_enters_the_wet_path() {
+    let tiny = f32::from_bits(1); // smallest subnormal
+    let mut e = engine(&wet());
+    let mut l = vec![tiny; 48_000];
+    let mut r = vec![-tiny; 48_000];
+    e.process(&mut l, &mut r);
+    assert!(l.iter().chain(r.iter()).all(|v| *v == 0.0), "subnormal input leaked into the wet output");
+    assert!(e.is_quiet(), "subnormal input kept the tank busy");
+    // The dry path is untouched: Mix 0 returns the input bit for bit.
+    let mut e = engine(&ParamValues::default().with(P::Mix, 0.0));
+    let (mut l, mut r) = (vec![tiny; 256], vec![-tiny; 256]);
+    e.process(&mut l, &mut r);
+    assert!(l.iter().all(|v| v.to_bits() == tiny.to_bits()) && r.iter().all(|v| v.to_bits() == (-tiny).to_bits()));
+}

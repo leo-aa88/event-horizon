@@ -124,7 +124,8 @@ fn measure(mode: usize) -> Features {
     // Spectral balance of the tail itself, on a broadband source.
     let tail_noise = render(&base.with(P::Decay, 6.0), &signals::noise_burst(FSF, 0.3, 3.0, 0.5, 5));
     let seg = &tail_noise.l[s(1.0)..s(1.0) + 65_536];
-    let hf_db = 10.0 * (analysis::band_energy(seg, FSF, 2000.0, 8000.0).max(1e-30) / analysis::band_energy(seg, FSF, 100.0, 500.0).max(1e-30)).log10();
+    let hf_db = 10.0
+        * (analysis::band_energy(seg, FSF, 2000.0, 8000.0).max(1e-30) / analysis::band_energy(seg, FSF, 100.0, 500.0).max(1e-30)).log10();
 
     Features {
         hf_db,
@@ -217,9 +218,18 @@ fn modes_have_distinct_measurable_identities() {
         assert!(f[4].onset_l_ms >= f[m].onset_l_ms - 0.1, "Dark Matter is not the largest space");
         assert!(f[4].low_root_db > f[m].low_root_db + 8.0, "Dark Matter partials are not an octave lower than {}", MODE_NAMES[m]);
     }
-    println!("EH-05 tail brightness (2-8 kHz vs 100-500 Hz, dB): {:?}", f.iter().map(|m| (m.hf_db * 10.0).round() / 10.0).collect::<Vec<_>>());
+    println!(
+        "EH-05 tail brightness (2-8 kHz vs 100-500 Hz, dB): {:?}",
+        f.iter().map(|m| (m.hf_db * 10.0).round() / 10.0).collect::<Vec<_>>()
+    );
     for m in others(4) {
-        assert!(f[4].hf_db < f[m].hf_db - 3.0, "Dark Matter is not the darkest tail (vs {}: {:.1} vs {:.1} dB)", MODE_NAMES[m], f[4].hf_db, f[m].hf_db);
+        assert!(
+            f[4].hf_db < f[m].hf_db - 3.0,
+            "Dark Matter is not the darkest tail (vs {}: {:.1} vs {:.1} dB)",
+            MODE_NAMES[m],
+            f[4].hf_db,
+            f[m].hf_db
+        );
     }
     // Wormhole: reverse grains even with Reverse at 0, the densest overlap.
     for m in others(5) {

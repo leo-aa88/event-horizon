@@ -105,7 +105,7 @@ fn grains_and_fft_were_really_running_under_the_guard() {
 fn unsupported_specs_are_rejected_explicitly() {
     let v = ParamValues::default();
     let try_spec = |sample_rate: f64, max_block: usize| Engine::new(PrepareSpec { sample_rate, max_block }, &v);
-    for sr in [0.0, -1.0, 8_000.0, 16_000.0, MIN_SAMPLE_RATE - 1.0, MAX_SAMPLE_RATE + 1.0, 768_000.0, f64::NAN, f64::INFINITY] {
+    for sr in [0.0, -1.0, 500.0, MIN_SAMPLE_RATE - 1.0, MAX_SAMPLE_RATE + 1.0, 1.0e9, f64::NAN, f64::INFINITY] {
         match try_spec(sr, 256) {
             Err(PrepareError::UnsupportedSampleRate(_)) => {}
             other => panic!("sample rate {sr} was not rejected: {:?}", other.map(|_| ())),
@@ -124,6 +124,10 @@ fn unsupported_specs_are_rejected_explicitly() {
 fn every_supported_rate_prepares_within_the_memory_budget_and_renders() {
     const MIB: f64 = 1024.0 * 1024.0;
     for (rate, budget_mib) in [
+        // Far below any musical rate: accepted, bounded, finite.
+        (1_000.0, 64.0),
+        (8_000.0, 64.0),
+        (11_025.0, 64.0),
         (22_050.0, 64.0),
         (44_100.0, 64.0),
         (48_000.0, 64.0),
@@ -133,6 +137,9 @@ fn every_supported_rate_prepares_within_the_memory_budget_and_renders() {
         (192_000.0, 64.0),
         (352_800.0, 128.0),
         (384_000.0, 128.0),
+        // Beyond the design range: accepted, measured, no budget promised
+        // by the contract (it stops at 384 kHz).
+        (768_000.0, 256.0),
     ] {
         let v = maxed(5);
         let mut e = Engine::new(PrepareSpec { sample_rate: rate, max_block: 8192 }, &v).unwrap();

@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Ubuntu x86_64
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config xvfb libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri
+      - name: Toolchain
+        run: rustup show
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test (with an X display for the editor embedding tests)
+        run: xvfb-run -a cargo test --workspace --locked
+        env:
+          EH_REQUIRE_DISPLAY: "1"
+      - name: Release build
+        run: cargo build --workspace --release --locked
+      - name: Package
+        run: cargo xtask package
+      - name: ABI smoke test of the packaged binaries
+        run: cargo xtask abi-smoke --clap "dist/event-horizon-0.1.0-linux-x86_64/Event Horizon.clap" --vst3 "dist/event-horizon-0.1.0-linux-x86_64/Event Horizon.vst3"
+      - name: Checksums verify
+        run: cd dist/event-horizon-0.1.0-linux-x86_64 && sha256sum -c SHA256SUMS
+      - name: Benchmark (informational on shared runners)
+        run: cargo xtask bench --seconds 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: event-horizon-linux-x86_64
+          path: dist/
+
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test (includes the Win32 editor embedding tests)
+        run: cargo test --workspace --locked
+        env:
+          EH_REQUIRE_DISPLAY: "1"
+      - name: Release build
+        run: cargo build --workspace --release --locked
+      - name: Package
+        run: cargo xtask package
+      - name: ABI smoke test of the packaged binaries
+        run: cargo xtask abi-smoke --clap "dist/event-horizon-0.1.0-windows-x86_64/Event Horizon.clap" --vst3 "dist/event-horizon-0.1.0-windows-x86_64/Event Horizon.vst3"
+      - name: Benchmark (informational on shared runners)
+        run: cargo xtask bench --seconds 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: event-horizon-windows-x86_64
+          path: dist/

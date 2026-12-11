@@ -15,6 +15,10 @@
 //!   editor says the meters are unavailable; it never shows invented data.
 
 #![allow(non_snake_case)]
+// The generated VST3 bindings use different integer types for the same
+// constants on Windows and Linux; casts that are redundant on one platform
+// are required on the other.
+#![allow(clippy::unnecessary_cast)]
 
 mod util;
 
@@ -187,6 +191,10 @@ pub struct Processor {
     token: u64,
     /// Tail in samples as last computed on the audio thread.
     tail: AtomicU32,
+    /// Lock-free mirrors of the setup for `getTailSamples`, which a host may
+    /// call from any thread.
+    is_active: AtomicBool,
+    rate_bits: AtomicU64,
     /// Blocks in which more automation points arrived than fit (the final
     /// value of every parameter is still applied).
     overflows: AtomicU32,
@@ -215,6 +223,8 @@ impl Processor {
             link,
             token,
             tail: AtomicU32::new(0),
+            is_active: AtomicBool::new(false),
+            rate_bits: AtomicU64::new(48_000f64.to_bits()),
             overflows: AtomicU32::new(0),
         }
     }
@@ -308,17 +318,20 @@ impl IComponentTrait for Processor {
                     self.tail.store(tail_to_vst(engine.tail()), Ordering::Release);
                     audio.engine = Some(engine);
                     setup.active = true;
+                    self.is_active.store(true, Ordering::Release);
                     kResultOk
                 }
                 Err(_) => {
                     audio.engine = None;
                     setup.active = false;
+                    self.is_active.store(false, Ordering::Release);
                     kResultFalse
                 }
             }
         } else {
             audio.engine = None;
             setup.active = false;
+            self.is_active.store(false, Ordering::Release);
             kResultOk
         }
     }
@@ -472,6 +485,7 @@ impl IAudioProcessorTrait for Processor {
         let mut mine = lock(&self.setup);
         mine.sample_rate = spec.sample_rate;
         mine.max_block = spec.max_block;
+        self.rate_bits.store(spec.sample_rate.to_bits(), Ordering::Release);
         kResultOk
     }
 
@@ -557,7 +571,13 @@ impl IAudioProcessorTrait for Processor {
     }
 
     unsafe fn getTailSamples(&self) -> uint32 {
-        self.tail.load(Ordering::Acquire)
+        if self.is_active.load(Ordering::Acquire) {
+            self.tail.load(Ordering::Acquire)
+        } else {
+            // Not activated yet: answer from the parameter values.
+            let rate = f64::from_bits(self.rate_bits.load(Ordering::Acquire));
+            tail_to_vst(eh_core::engine::tail_estimate(&self.params.snapshot(), rate))
+        }
     }
 }
 
@@ -1014,10 +1034,12 @@ fn platform_type() -> Option<&'static str> {
 
 impl IPlugViewTrait for View {
     unsafe fn isPlatformTypeSupported(&self, r#type: FIDString) -> tresult {
+        let Some(expected) = platform_type() else { return kResultFalse };
         // SAFETY: `type` is null or a NUL-terminated string.
-        match platform_type() {
-            Some(t) if unsafe { cstr_eq(r#type, t) } => kResultTrue,
-            _ => kResultFalse,
+        if unsafe { cstr_eq(r#type, expected) } {
+            kResultTrue
+        } else {
+            kResultFalse
         }
     }
 

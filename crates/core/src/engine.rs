@@ -39,10 +39,12 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 /// Number of tank delay lines (two tanks of eight).
 pub const LINES: usize = 16;
-/// Lowest accepted sample rate.
-pub const MIN_SAMPLE_RATE: f64 = 22_050.0;
+/// Lowest accepted sample rate. The engine is tuned and measured for
+/// 44.1 to 192 kHz; outside that range it stays bounded and finite (tested)
+/// but its character is not tuned.
+pub const MIN_SAMPLE_RATE: f64 = 1_000.0;
 /// Highest accepted sample rate.
-pub const MAX_SAMPLE_RATE: f64 = 384_000.0;
+pub const MAX_SAMPLE_RATE: f64 = 768_000.0;
 /// Largest accepted host block size.
 pub const MAX_BLOCK: usize = 1 << 20;
 
@@ -740,17 +742,7 @@ impl Engine {
         if self.freeze_status() != FreezeStatus::Live {
             return Tail::Infinite;
         }
-        let v = &self.values;
-        let pr = &MODES[self.mode];
-        let tilt = pr.tilt_low.max(pr.tilt_low_mid).max(pr.tilt_high_mid).max(pr.tilt_high);
-        let band = [ParamId::BandLow, ParamId::BandLowMid, ParamId::BandHighMid, ParamId::BandHigh]
-            .iter()
-            .map(|b| v.plain(*b) as f32 / 100.0)
-            .fold(0.03f32, f32::max);
-        let t60 = v.plain(ParamId::Decay) as f32 * pr.decay_scale * (band * tilt).clamp(0.03, 1.5);
-        let smear = smear_seconds(v.plain(ParamId::Blur) as f32 / 100.0, pr.smear_scale);
-        let secs = v.plain(ParamId::Predelay) as f32 * 0.001 + t60 * 1.5 + smear * 7.0 + 2.0;
-        Tail::Samples((secs as f64 * self.fs as f64) as u64)
+        tail_estimate(&self.values, self.fs as f64)
     }
 
     /// `true` once the output and the tank have been silent for a while and
@@ -1102,8 +1094,12 @@ impl Engine {
         let dry_l = if in_l.is_finite() { in_l } else { 0.0 };
         let dry_r = if in_r.is_finite() { in_r } else { 0.0 };
         let send = self.send.next();
-        let xl = self.in_dc[0].hp(dry_l.clamp(-SEND_LIMIT, SEND_LIMIT) * send, self.in_dc_coef);
-        let xr = self.in_dc[1].hp(dry_r.clamp(-SEND_LIMIT, SEND_LIMIT) * send, self.in_dc_coef);
+        // Subnormal input would drag the whole wet path into slow subnormal
+        // arithmetic; it is inaudible, so it does not enter the wet path.
+        // (The dry path keeps it: Mix 0 is the exact input.)
+        let wet_in = |x: f32| if x.abs() < 1.0e-20 { 0.0 } else { x.clamp(-SEND_LIMIT, SEND_LIMIT) };
+        let xl = self.in_dc[0].hp(wet_in(dry_l) * send, self.in_dc_coef);
+        let xr = self.in_dc[1].hp(wet_in(dry_r) * send, self.in_dc_coef);
         self.pre[0].write(xl);
         self.pre[1].write(xr);
         let pd = self.pre_d.next() as f64 + 1.0;
@@ -1315,6 +1311,24 @@ impl Engine {
     }
 }
 
+/// Tail estimate from parameter values alone, for hosts that ask before
+/// the plugin is activated. Infinite when Freeze is on.
+pub fn tail_estimate(values: &ParamValues, sample_rate: f64) -> Tail {
+    if values.get(ParamId::Freeze) >= 0.5 {
+        return Tail::Infinite;
+    }
+    let pr = &MODES[(values.plain(ParamId::Mode) as usize).min(MODES.len() - 1)];
+    let tilt = pr.tilt_low.max(pr.tilt_low_mid).max(pr.tilt_high_mid).max(pr.tilt_high);
+    let band = [ParamId::BandLow, ParamId::BandLowMid, ParamId::BandHighMid, ParamId::BandHigh]
+        .iter()
+        .map(|b| values.plain(*b) as f32 / 100.0)
+        .fold(0.03f32, f32::max);
+    let t60 = values.plain(ParamId::Decay) as f32 * pr.decay_scale * (band * tilt).clamp(0.03, 1.5);
+    let smear = smear_seconds(values.plain(ParamId::Blur) as f32 / 100.0, pr.smear_scale);
+    let secs = values.plain(ParamId::Predelay) as f32 * 0.001 + t60 * 1.5 + smear * 7.0 + 2.0;
+    Tail::Samples((secs as f64 * sample_rate) as u64)
+}
+
 /// Spectral smear time in seconds for a blur amount in `0..=1`.
 fn smear_seconds(blur: f32, scale: f32) -> f32 {
     (0.06 * 100.0f32.powf(blur.clamp(0.0, 1.0)) * scale.max(0.05)).min(30.0)
@@ -1372,7 +1386,7 @@ mod tests {
     #[test]
     fn rejects_unsupported_specs() {
         let v = ParamValues::default();
-        for sr in [0.0, 8000.0, 22_049.0, 384_001.0, f64::NAN, f64::INFINITY, -48_000.0] {
+        for sr in [0.0, 500.0, 999.9, 768_000.5, 1.0e9, f64::NAN, f64::INFINITY, -48_000.0] {
             assert!(matches!(
                 Engine::new(PrepareSpec { sample_rate: sr, max_block: 256 }, &v),
                 Err(PrepareError::UnsupportedSampleRate(_))

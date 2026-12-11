@@ -1,0 +1,35 @@
+Started validating: /home/leonardo/GitHub/event-horizon/dist/event-horizon-0.1.0-linux-x86_64/Event Horizon.vst3
+Random seed: 0x1de5ec8
+Validation started
+Strictness level: 10
+-----------------------------------------------------------------
+Starting tests in: pluginval / Scan for plugins located in: /home/leonardo/GitHub/event-horizon/dist/event-horizon-0.1.0-linux-x86_64/Event Horizon.vst3...
+Num plugins found: 1
+
+Testing plugin: VST3-Event Horizon-af8784f7-cea2c8f3
+leo-aa88: Event Horizon v0.1.0
+Completed tests in pluginval / Scan for plugins located in: /home/leonardo/GitHub/event-horizon/dist/event-horizon-0.1.0-linux-x86_64/Event Horizon.vst3
+-----------------------------------------------------------------
+Starting tests in: pluginval / Open plugin (cold)...
+Completed tests in pluginval / Open plugin (cold)
+-----------------------------------------------------------------
+Starting tests in: pluginval / Open plugin (warm)...
+Running tests 1 times
+Completed tests in pluginval / Open plugin (warm)
+-----------------------------------------------------------------
+Starting tests in: pluginval / Plugin info...
+
+Plugin name: Event Horizon
+Alternative names: Event Horizon
+SupportsDoublePrecision: no
+Reported latency: 0
+Reported taillength: 20.6856
+Completed tests in pluginval / Plugin info
+-----------------------------------------------------------------
+Starting tests in: pluginval / Plugin programs...
+Num programs: 0
+All program names checked
+Completed tests in pluginval / Plugin programs
+-----------------------------------------------------------------
+Starting tests in: pluginval / Editor...
+timeout: the monitored command dumped core

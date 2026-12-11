@@ -1,6 +1,7 @@
 //! ABI smoke test of *packaged* plugin binaries: loads each artifact from
 //! disk the way a host does, checks the exported entry points and identity,
 //! processes audio and compares it with the engine.
+#![allow(clippy::unnecessary_cast)] // binding integer types differ per platform
 
 use crate::{Args, Res};
 use clack_host::events::io::EventBuffer;
