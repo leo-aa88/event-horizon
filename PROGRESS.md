@@ -19,19 +19,36 @@ Nothing is marked DONE without a command that was actually run.
 
 | Slice | State | Evidence |
 |---|---|---|
-| 1 Foundation (workspace, toolchain pin, ADR, plan) | DONE | this file, `rust-toolchain.toml`, `Cargo.lock` |
+| 1 Foundation (workspace, toolchain pin, plan) | DONE | `rust-toolchain.toml`, `Cargo.lock` |
 | 2 Core engine (16-line dual FDN, diffusion, bands, safety, mix/bypass) | DONE | `cargo test -p event-horizon-core` |
-| 3 Recursive pitch, gravity, entropy, coupling, resonators | DONE | EH-03, EH-05 tests |
-| 4 Granular, reverse, time warp | DONE | EH-04 tests |
-| 5 Spectral freeze, 10 modes, 13 presets | DONE | EH-01, EH-05, EH-06 tests |
-| State/preset format, mutate/morph/undo model, RT transport | DONE | unit tests + EH-10 |
-| CLAP adapter | NOT STARTED | |
-| VST3 adapter | NOT STARTED | |
-| Editor | NOT STARTED | |
+| 3 Recursive pitch, gravity, entropy, coupling, resonators | DONE | EH-03, EH-05 |
+| 4 Granular, reverse, time warp | DONE | EH-04 |
+| 5 Spectral freeze, 10 modes, 13 presets | DONE | EH-01, EH-05, EH-06 |
+| State/preset format, mutate/morph/undo model, RT transport | DONE | core unit tests, EH-10 |
+| Editor (egui UI, port, preset files, window embedding code) | DONE (UI logic); native embedding NOT YET TESTED | `cargo test -p event-horizon-editor` (17 tests) |
+| CLAP adapter | DONE at ABI level | `cargo test -p event-horizon-clap` (12 tests, dlopen) |
+| VST3 adapter | DONE at ABI level | `cargo test -p event-horizon-vst3` (13 tests, dlopen) |
+| Native GUI embedding tests (X11, Win32) | NOT STARTED | |
 | Tools (render, bench, soak, package, ABI smoke), CI | NOT STARTED | |
+| ADRs, README, user guide, verification docs | NOT STARTED | |
 | Validators, external hosts, rawDAWg journey, Windows | NOT STARTED | |
+| Mutation checks of major tests | NOT STARTED | |
+
+## Design notes that are easy to lose
+
+* Slew settling is bounded (`dsp::util::Slew` has a minimum step); Mix 0 is exact dry about 0.12 s after the change.
+* Gravity = one swept read head per line with a 30 ms wrap crossfade (the earlier dual-head version combed at small amounts).
+* Spectral phases are locked to magnitude peaks; an armed freeze captures at the first energy plateau.
+* Tests that load the plugin use `target/<profile>/deps/lib*.so` (fresh), not `target/<profile>/` (stale unless `cargo build` ran).
+* rawDAWg facts (from a read-only code survey, not yet re-verified by running it): CLAP output events are discarded,
+  `request_callback` is never serviced, tail is never queried, bypass stops calling `process`, offline export does not
+  load third-party plugins, VST3 `setProcessing` must return `kResultOk`, `IRunLoop` is offered on `IPlugFrame`,
+  scan output on stdout quarantines a module.
 
 ## Exact next action
 
-Implement `crates/clap` (clack-plugin 0.2) and `crates/vst3` (vst3 0.3) on top of
-`eh_core::{Engine, rt, state, edit}`, with ABI-level tests; then the editor.
+1. Native embedding tests for the editor through both adapters (X11 here; Win32 in CI).
+2. `xtask`: render / listen / bench / soak / package / abi-smoke.
+3. Docs: ADR 0001 (scope, IDs, dependencies, license), ADR 0002 (invariants/failure model/limitations), plan, README, user guide.
+4. External verification: clap-validator, VST3 validator, rawDAWg scan + journey, Windows cross-build and run.
+5. Mutation checks, benchmarks, 30-minute soak, listening renders; write `docs/verification/`.

@@ -1,5 +1,25 @@
 [package]
 name = "event-horizon-vst3"
+description = "Event Horizon VST3 plugin (thin adapter over the core engine and shared editor)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
 publish.workspace = true
+
+[lib]
+name = "event_horizon_vst3"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eh-core.workspace = true
+eh-editor.workspace = true
+vst3 = "=0.3.0"
+
+[dev-dependencies]
+libloading = "=0.9.1"
+
+[lints]
+workspace = true
