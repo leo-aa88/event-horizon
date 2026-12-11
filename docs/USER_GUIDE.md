@@ -130,4 +130,6 @@ instead of showing old values.
 * Stereo in, stereo out, 32-bit float; sample rates 22.05–384 kHz.
 * Embedded editor on Windows and on X11 (including XWayland). In a host that cannot embed it, use the host's generic
   parameter controls: every control is a normal parameter.
+* The editor needs a working OpenGL driver. Where there is none (some virtual machines and remote sessions) it does
+  not open; the effect itself keeps working and can be driven from the host's generic controls.
 * At 192 kHz use buffers of 128 frames or more (see `docs/verification/bench.md`).

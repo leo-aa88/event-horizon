@@ -1,6 +1,6 @@
 # Verification status
 
-Date: 2026-12-10 · Branch `impl/event-horizon-v1` · Machine: 12th Gen Intel Core i7-12650H, Windows 11 host with
+Date: 2026-12-11 · Machine: 12th Gen Intel Core i7-12650H, Windows 11 host with
 WSL2 Ubuntu 22.04 (kernel 5.15.167.4-microsoft-standard-WSL2), Rust 1.99.0.
 
 Words used: **PASS** (run here, result recorded), **PARTIAL** (part run, rest listed), **NOT RUN** (could be run but was
@@ -15,8 +15,9 @@ not; command given), **BLOCKED** (cannot be run: reason given). Nothing below is
 | `cargo test --workspace --locked` (Linux) | PASS, 195 tests, 0 failed | [logs/cargo-test-linux.txt](logs/cargo-test-linux.txt) (run with `EH_REQUIRE_DISPLAY=1 LIBGL_ALWAYS_SOFTWARE=1`) |
 | `cargo build --workspace --release --locked` (Linux) | PASS | exit 0 |
 | Test suite executed natively on Windows 11 | PASS (cross-built `x86_64-pc-windows-gnu`, run through WSL interop) | [hosts-and-validators.md](hosts-and-validators.md#windows) |
-| Windows MSVC build and tests | NOT RUN | needs the GitHub Actions workflow (nothing has been pushed) or a Windows Rust install |
-| GitHub Actions (Ubuntu + Windows) | NOT RUN | `.github/workflows/ci.yml` is written; running it needs a push, which needs owner approval |
+| GitHub Actions, Ubuntu 22.04 | PASS: format, clippy, all 195 tests under Xvfb, release build, package, ABI smoke, checksums | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
+| GitHub Actions, Windows 2022 (MSVC) | PARTIAL: format, clippy, 193 tests, release build, package, ABI smoke PASS; the two Win32 embedding tests FAIL on the GPU-less runner (the editor cannot set up OpenGL there and refuses to open) | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
+| Win32 editor embedding on the MSVC build | NOT VERIFIED | passes on Windows 11 with the gnu build; needs a Windows machine or runner with an OpenGL driver |
 | EH-01 … EH-10 acceptance tests | PASS | [acceptance.md](acceptance.md) |
 | EH-11 editor tests (real input) | PASS | [acceptance.md](acceptance.md#eh-11) |
 | EH-12 rawDAWg journey | PARTIAL: scan, load, state restore, missing-plugin stand-in, remove/reinstall run; interactive and audible steps NOT RUN | [rawdawg.md](rawdawg.md) |
@@ -32,7 +33,8 @@ not; command given), **BLOCKED** (cannot be run: reason given). Nothing below is
 
 ## Open items for the owner
 
-1. Approve a push of the branch so the Ubuntu and Windows (MSVC) CI jobs can run; until then the MSVC build is unverified.
+1. Decide how to close the failing Windows CI step: add a software OpenGL (Mesa) to the Windows job, or run the two
+   embedding tests on a Windows machine that has a Rust MSVC toolchain and a GPU driver.
 2. Listen to `artifacts/listening/` (regenerate with `cargo xtask listen --out artifacts/listening`) at a safe level on
    both systems.
 3. Do the interactive part of the rawDAWg journey on a machine with an audio device ([rawdawg.md](rawdawg.md) lists the

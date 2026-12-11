@@ -38,7 +38,44 @@ There is no Rust toolchain on the Windows side of this machine and no MSVC cross
 * The packaged Windows binaries import only system DLLs (`KERNEL32`, `USER32`, `gdi32`, `opengl32`, UCRT API sets);
   exports are exactly `clap_entry` and `GetPluginFactory` / `InitDll` / `ExitDll`.
 
-**Not verified:** the MSVC build that CI is set up to produce (`windows-2022`). Status NOT RUN until the workflow runs.
+The MSVC build is covered by CI (next section).
+
+## GitHub Actions <a id="github-actions"></a>
+
+Workflow `.github/workflows/ci.yml`, [run 48714516866](https://github.com/leo-aa88/event-horizon/actions/runs/48714516866) on commit `38d5909` (2026-12-11). Later commits change
+documentation and the workflow trigger only.
+
+| Job | Step | Result |
+|---|---|---|
+| Ubuntu x86_64 (`ubuntu-22.04`) | format, clippy | success |
+| | `xvfb-run -a cargo test --workspace --locked --no-fail-fast` with `EH_REQUIRE_DISPLAY=1` (all 195 tests, both X11 embedding tests included) | success |
+| | release build, package, ABI smoke test of the packaged files, `sha256sum -c` | success |
+| Windows x64 (`windows-2022`, MSVC toolchain) | format, clippy | success |
+| | all tests except the two embedding tests (193: core 83, EH-01 … EH-10, editor 17, CLAP ABI 12, VST3 unit 2 and ABI 11) | success |
+| | release build, package, ABI smoke test of the packaged files (both formats bit-identical to the engine over 24000 frames; exports `clap_entry`, `GetPluginFactory`, `InitDll`, `ExitDll`) | success |
+| | the two Win32 embedding tests (`eh13_clap_gui`, `eh13_vst3_gui`) | **failure** |
+
+The Ubuntu job also passed in full on the three earlier commits of the branch (`4953aac`, `6899d53`, `d24b853`).
+
+**The Windows embedding failure.** GitHub's Windows runners have no GPU driver. Creating the editor window fails inside
+the windowing library's OpenGL setup; the plugin reports
+`could not create the editor window: The operation completed successfully. (0x00000000)` (a Win32 call that failed
+without setting an error code) through CLAP, and VST3 `IPlugView::attached` returns `kResultFalse`. Neither format
+crashes, and the same job's ABI tests show audio, parameters and state working. Which OpenGL call fails on the runner
+was not isolated. The same two tests pass on Windows 11 with a GPU driver (gnu build, above) and on the Ubuntu runner.
+So on the MSVC build the Win32 embedding is **NOT VERIFIED**; the step is left failing in CI rather than skipped.
+Two ways to close it, both the owner's choice: give the Windows job a software OpenGL (Mesa llvmpipe next to the test
+executables), or run the two tests on a Windows machine with a Rust MSVC toolchain:
+
+```
+cargo test --locked -p event-horizon-clap -p event-horizon-vst3 --test "eh13_*_gui"
+```
+
+Two defects were found and fixed by the first CI runs: a cast that clippy rejects only on Windows (`6899d53`), and the
+CLAP adapter discarding the reason when the editor window cannot be created (`d24b853`).
+
+The benchmark step is informational on shared runners; on the Windows runner (48 kHz / 256): default patch p99 350 µs,
+all transforms at maximum in the worst mode p99 499 µs.
 
 ## Validators
 

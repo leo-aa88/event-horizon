@@ -7,8 +7,8 @@ Event Horizon is an ordinary third-party audio effect, distributed as **CLAP** a
 **Ubuntu x86_64**. It is developed and tested against [rawDAWg](https://github.com/leo-aa88/rawDAWg) as a reference host
 but does not depend on it, is not part of it, and works in other CLAP/VST3 hosts.
 
-> Status: implementation branch `impl/event-horizon-v1`. Nothing is released. What is verified, and what is not yet, is
-> listed in [PROGRESS.md](PROGRESS.md) and [docs/verification/](docs/verification/).
+> Status: version 0.1.0, not released. What is verified, and what is not yet, is listed in
+> [PROGRESS.md](PROGRESS.md) and [docs/verification/](docs/verification/README.md).
 
 ## What it does
 

@@ -1,6 +1,7 @@
 # Event Horizon — progress and evidence log
 
-Branch: `impl/event-horizon-v1` (nothing pushed; `main` untouched). Last updated 2026-12-10.
+Branch: `main` (the work was developed on `impl/event-horizon-v1` and, with the owner's approval on 2026-12-11, pushed
+and fast-forwarded into `main`). Last updated 2026-12-11.
 Contract: [Event-Horizon-TDD.md](Event-Horizon-TDD.md). Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 Decisions: [docs/adr/](docs/adr/). Evidence: [docs/verification/](docs/verification/README.md).
 
@@ -30,14 +31,14 @@ actually run on this machine.
 | CLAP adapter | DONE | `eh13_clap_abi` (12, real `clap_entry` through `dlopen`), `eh13_clap_gui` (X11 and Win32 parent) |
 | VST3 adapter | DONE | `eh13_vst3_abi` (11, real `GetPluginFactory`), `eh13_vst3_gui` (X11 and Win32 parent) |
 | Tools: render, listen, bench, soak, package, install, abi-smoke | DONE | `cargo xtask <cmd>`; outputs in `docs/verification/` |
-| CI workflow (Ubuntu 22.04 + Windows 2022) | written, NOT RUN | `.github/workflows/ci.yml`; needs a push |
+| CI workflow (Ubuntu 22.04 + Windows 2022) | DONE; Ubuntu green, Windows green except the two embedding tests | `docs/verification/hosts-and-validators.md#github-actions` |
 | ADRs, README, user guide, verification docs | DONE | `docs/` |
 | Validators | DONE for clap-validator 0.4.1 and pluginval 1.0.4 (Linux and Windows); Steinberg SDK `validator` NOT RUN | `docs/verification/hosts-and-validators.md` |
 | rawDAWg journey (EH-12) | PARTIAL: scan, load, state restore, stand-in, remove/reinstall run; interactive and audible steps NOT RUN | `docs/verification/rawdawg.md` |
-| Windows | PARTIAL: gnu cross-build, all tests run natively on Windows 11; MSVC NOT RUN | `docs/verification/hosts-and-validators.md#windows` |
+| Windows | PARTIAL: gnu build, all tests run natively on Windows 11; MSVC in CI: 193 tests, release build, package, ABI smoke pass; Win32 embedding on MSVC NOT VERIFIED | `docs/verification/hosts-and-validators.md#windows` |
 | Mutation checks of the major tests | DONE, 26 of 26 killed | `python3 scripts/mutation_check.py`, `docs/verification/mutation.md` |
 
-## Last full gate run (2026-12-10, Linux, this tree)
+## Last full local gate run (2026-12-11, Linux)
 
 | Command | Exit | Note |
 |---|---|---|
@@ -56,8 +57,7 @@ contexts are created and destroyed (crash dumps point into `swrast_dri.so` / `li
 
 | Gate | Status | What is needed |
 |---|---|---|
-| GitHub Actions on Ubuntu and Windows | NOT RUN | owner approval to push the branch |
-| Windows MSVC build and tests | NOT RUN | the CI job above, or a Rust MSVC toolchain on Windows |
+| Win32 editor embedding on the MSVC build | NOT VERIFIED: the two embedding tests fail on GitHub's GPU-less Windows runner (the editor cannot set up OpenGL there and refuses to open, without crashing); they pass with the gnu build on Windows 11 | a software OpenGL in the Windows CI job, or a Windows machine with Rust MSVC and a GPU driver |
 | Steinberg VST3 SDK `validator` | NOT RUN | build the VST3 SDK validator, run `validator "<bundle>"` |
 | A real DAW host other than rawDAWg (REAPER, Bitwig, …) | NOT RUN | none installed here |
 | rawDAWg interactive journey (add in the UI, bus/send, hear the tail, open the editor in the host, automate, bypass, save) | NOT RUN | a person at the GUI and an audio device; steps in `docs/verification/rawdawg.md` |
@@ -87,6 +87,6 @@ contexts are created and destroyed (crash dumps point into `swrast_dri.so` / `li
 
 ## Exact next action
 
-1. Owner: approve `git push -u origin impl/event-horizon-v1` so CI runs (Ubuntu + Windows MSVC); fix whatever MSVC reports.
+1. Owner: choose how to close the failing Windows CI step (software OpenGL in the job, or a run on a real Windows machine).
 2. Owner: interactive rawDAWg journey and listening pass on a machine with an audio device.
 3. Run the Steinberg `validator` and one more host per format and OS; add the logs to `docs/verification/logs/`.

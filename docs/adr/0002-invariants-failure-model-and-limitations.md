@@ -49,6 +49,10 @@ Status: accepted for the `impl/event-horizon-v1` branch · 2026-12-10
    a per-user preset folder plus an "import path" field. Overwriting needs a second, explicit click.
 7. **Editor embedding:** Win32 `HWND` and X11 (including XWayland) only; embedded only. Hosts that offer neither keep
    working through their generic parameter UI.
+   The editor draws with OpenGL. On a machine without a usable OpenGL driver (seen on GitHub's GPU-less Windows
+   runners, where the windowing library's OpenGL setup fails) the editor refuses to open: CLAP `gui.set_parent`
+   returns an error that carries the reason, VST3 `IPlugView::attached` returns `kResultFalse`. Audio, parameters and
+   state are unaffected. There is no non-OpenGL fallback renderer.
 8. **GL libraries stay loaded (Linux).** After the first editor window, the libraries its GL context loaded are pinned
    for the life of the host process; unloading them crashes the host on the next thread exit (reproduced).
 9. **VST3 tail has no change notification** in the format; hosts poll `getTailSamples`. CLAP hosts are notified.
