@@ -29,7 +29,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test (with an X display for the editor embedding tests)
-        run: xvfb-run -a cargo test --workspace --locked
+        run: xvfb-run -a cargo test --workspace --locked --no-fail-fast
         env:
           EH_REQUIRE_DISPLAY: "1"
       - name: Release build
@@ -59,7 +59,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test (includes the Win32 editor embedding tests)
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
         env:
           EH_REQUIRE_DISPLAY: "1"
       - name: Release build

@@ -850,7 +850,7 @@ impl PluginGuiImpl for MainThread<'_> {
         };
         let fallback = (gui.scale > 0.0).then_some(gui.scale);
         let window = EditorWindow::open(parent, size, false, fallback, Arc::new(Port(core.clone())), core.model.clone(), hooks)
-            .map_err(|_| PluginError::Message("could not create the editor window"))?;
+            .map_err(|e| PluginError::Error(format!("could not create the editor window: {e}").into()))?;
         gui.window = Some(window);
         Ok(())
     }
