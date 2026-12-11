@@ -325,11 +325,59 @@ fn modes_have_distinct_measurable_identities() {
     }
 }
 
-/// Prominence (dB) of the level at `f` over the mean of two neighbours a
-/// quarter tone away on each side.
-fn prominence(seg: &[f32], f: f32) -> f32 {
-    let at = |x: f32| analysis::band_energy(seg, FSF, x * 0.992, x * 1.008).max(1e-30);
-    10.0 * (at(f) / (0.5 * (at(f * 0.93) + at(f * 1.07)))).log10()
+/// Power spectrum averaged over both channels and several noise seeds. A
+/// single reverb tail has random narrow modes a few dB high; averaging
+/// removes them and leaves what the patch itself does.
+struct AvgSpectrum {
+    bin: f32,
+    power: Vec<f32>,
+}
+
+impl AvgSpectrum {
+    fn of(v: &ParamValues) -> AvgSpectrum {
+        let mut power: Vec<f32> = Vec::new();
+        let mut bin = 0.0;
+        for seed in [33u64, 34, 35, 36, 37, 38] {
+            let out = render(v, &signals::noise_burst(FSF, 0.5, 3.0, 0.5, seed));
+            for ch in [&out.l, &out.r] {
+                let (b, mag) = analysis::spectrum(&ch[s(0.3)..s(0.3) + 65_536], FSF);
+                bin = b;
+                if power.is_empty() {
+                    power = vec![0.0; mag.len()];
+                }
+                for (p, m) in power.iter_mut().zip(mag.iter()) {
+                    *p += m * m;
+                }
+            }
+        }
+        AvgSpectrum { bin, power }
+    }
+
+    fn band(&self, lo: f32, hi: f32) -> f32 {
+        let a = (lo / self.bin).floor() as usize;
+        let b = ((hi / self.bin).ceil() as usize).min(self.power.len() - 1);
+        self.power[a..=b].iter().sum::<f32>().max(1e-30)
+    }
+
+    /// Frequency of the strongest bin in `[lo, hi]`.
+    fn peak_hz(&self, lo: f32, hi: f32) -> f32 {
+        let a = (lo / self.bin).floor() as usize;
+        let b = ((hi / self.bin).ceil() as usize).min(self.power.len() - 1);
+        let mut best = a;
+        for k in a..=b {
+            if self.power[k] > self.power[best] {
+                best = k;
+            }
+        }
+        best as f32 * self.bin
+    }
+
+    /// Prominence (dB) of the level at `f` over the mean of two neighbours
+    /// a quarter tone or more away on each side.
+    fn prominence(&self, f: f32) -> f32 {
+        let at = |x: f32| self.band(x * 0.992, x * 1.008);
+        10.0 * (at(f) / (0.5 * (at(f * 0.93) + at(f * 1.07)))).log10()
+    }
 }
 
 #[test]
@@ -344,58 +392,52 @@ fn resonator_peaks_sit_on_the_root_and_its_partials_and_follow_the_root() {
             .with(P::Chaos, 0.0)
             .with(P::Decay, 4.0)
     };
-    let noise = signals::noise_burst(FSF, 0.5, 3.0, 0.5, 33);
-    let seg_of = |v: &ParamValues| {
-        let out = render(v, &noise);
-        out.l[s(0.3)..s(0.3) + 65_536].to_vec()
-    };
     let hz = |note: f32| 440.0 * 2.0f32.powf((note - 69.0) / 12.0);
 
     // Harmonic series on A3 (220 Hz).
-    let a3 = seg_of(&patch(57.0, 0.0, 0.0));
-    for k in 1..=4 {
+    let a3 = AvgSpectrum::of(&patch(57.0, 0.0, 0.0));
+    for k in 1..=5 {
         let f = hz(57.0) * k as f32;
-        let (peak, _) = analysis::peak_in_band(&a3, FSF, f * 0.97, f * 1.03);
+        let peak = a3.peak_hz(f * 0.97, f * 1.03);
         let cents = 1200.0 * (peak / f).log2();
-        let prom = prominence(&a3, f);
+        let prom = a3.prominence(f);
         println!("EH-05 resonator root A3 partial {k}: expected {f:.1} Hz, peak {peak:.1} Hz ({cents:+.1} cents), prominence {prom:.1} dB");
         assert!(cents.abs() < 25.0, "partial {k} is {cents:.1} cents off");
         assert!(prom > 6.0, "partial {k} does not stand out: {prom:.1} dB");
     }
-    // Move the root up a minor third: the peaks move with it. (A narrow
-    // band of a reverb tail fluctuates by a few dB on its own, so "gone" is
-    // measured against the same band with the other tuning.)
-    let c4 = seg_of(&patch(60.0, 0.0, 0.0));
+    // Move the root up a minor third: the peaks move with it.
+    let c4 = AvgSpectrum::of(&patch(60.0, 0.0, 0.0));
     for k in 1..=3 {
         let (new_f, old_f) = (hz(60.0) * k as f32, hz(57.0) * k as f32);
-        let (on_new, off_new) = (prominence(&c4, new_f), prominence(&a3, new_f));
-        let (on_old, off_old) = (prominence(&a3, old_f), prominence(&c4, old_f));
+        let (on_new, off_new) = (c4.prominence(new_f), a3.prominence(new_f));
+        let (on_old, off_old) = (a3.prominence(old_f), c4.prominence(old_f));
         println!("EH-05 retune A3 -> C4, partial {k}: at new pitch {off_new:.1} -> {on_new:.1} dB, at old pitch {on_old:.1} -> {off_old:.1} dB");
         assert!(
             on_new > 6.0 && on_new > off_new + 6.0,
             "partial {k} did not appear at the new root"
         );
         assert!(
-            off_old < on_old - 6.0,
+            off_old < 3.0 && off_old < on_old - 6.0,
             "partial {k} still rings at the old root"
         );
     }
     // Alien Cathedral at full inharmonicity uses its own ratios.
-    let alien = seg_of(&patch(57.0, 100.0, 9.0));
-    for ratio in [ALIEN[1], ALIEN[2]] {
+    let alien = AvgSpectrum::of(&patch(57.0, 100.0, 9.0));
+    for ratio in [ALIEN[1], ALIEN[2], ALIEN[3]] {
         let f = hz(57.0) * ratio;
-        let (prom, without) = (prominence(&alien, f), prominence(&a3, f));
+        let (prom, without) = (alien.prominence(f), a3.prominence(f));
         println!("EH-05 Alien Cathedral partial x{ratio}: prominence {prom:.1} dB (harmonic patch at the same frequency: {without:.1} dB)");
         assert!(
-            prom > 3.0 && prom > without + 6.0,
+            prom > 6.0 && prom > without + 6.0,
             "alien partial x{ratio} missing: {prom:.1} dB"
         );
     }
     assert!(
-        prominence(&alien, hz(57.0) * 3.0) < prominence(&a3, hz(57.0) * 3.0) - 6.0,
+        alien.prominence(hz(57.0) * 3.0) < 3.0,
         "harmonic partial still present at full inharmonicity"
     );
     // Resonance 0 is completely off.
+    let noise = signals::noise_burst(FSF, 0.5, 3.0, 0.5, 33);
     let off = render(&patch(57.0, 0.0, 0.0).with(P::Resonance, 0.0), &noise);
     let plain = render(&patch(81.0, 100.0, 0.0).with(P::Resonance, 0.0), &noise);
     assert_same(&off, &plain, "resonator controls with Resonance at 0");
