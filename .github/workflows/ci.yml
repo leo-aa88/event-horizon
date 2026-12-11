@@ -58,10 +58,9 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Test (includes the Win32 editor embedding tests)
-        run: cargo test --workspace --locked --no-fail-fast
-        env:
-          EH_REQUIRE_DISPLAY: "1"
+      # Everything except the two editor embedding tests, which run last (see below).
+      - name: Test (all but the editor embedding tests)
+        run: cargo test --workspace --locked --no-fail-fast --lib --bins --test 'eh0*' --test 'eh1[01]*' --test 'eh13_*_abi'
       - name: Release build
         run: cargo build --workspace --release --locked
       - name: Package
@@ -74,3 +73,13 @@ jobs:
         with:
           name: event-horizon-windows-x86_64
           path: dist/
+      # Last, so that a failure here does not hide the steps above. The editor
+      # needs an OpenGL driver; GitHub's Windows runners have no GPU driver and
+      # the windowing library's OpenGL setup fails there (the plugin then
+      # refuses to open its editor and keeps running). This step is expected
+      # to fail on such a runner until it is given a software OpenGL; it is
+      # not marked continue-on-error, so the job shows the truth.
+      - name: Win32 editor embedding tests (need an OpenGL driver)
+        run: cargo test --locked --no-fail-fast -p event-horizon-clap -p event-horizon-vst3 --test 'eh13_*_gui'
+        env:
+          EH_REQUIRE_DISPLAY: "1"
