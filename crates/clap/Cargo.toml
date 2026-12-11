@@ -23,5 +23,8 @@ clack-extensions = { version = "=0.2.0", features = ["clack-plugin", "audio-port
 clack-host = "=0.2.0"
 clack-extensions = { version = "=0.2.0", features = ["clack-plugin", "clack-host", "audio-ports", "params", "state", "latency", "tail", "gui", "timer"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+x11rb = "=0.14.0"
+
 [lints]
 workspace = true

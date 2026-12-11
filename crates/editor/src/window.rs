@@ -102,13 +102,104 @@ struct App {
     ui: EditorUi,
     port: Arc<dyn HostPort>,
     model: Arc<Mutex<EditModel>>,
+    /// Libraries that were loaded before this window was created (Linux).
+    #[cfg(target_os = "linux")]
+    loaded_before: Vec<std::ffi::CString>,
+    frames: u32,
 }
 
 impl egui_baseview::App for App {
+    fn build(&mut self, _ctx: egui::Context, _frame: &mut egui_baseview::Frame) -> Result<(), HandlerError> {
+        // The GL context exists now: keep whatever it loaded.
+        #[cfg(target_os = "linux")]
+        pin::pin_new(&self.loaded_before);
+        Ok(())
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut egui_baseview::Frame) {
+        // Drivers may load more on the first draws.
+        #[cfg(target_os = "linux")]
+        if self.frames < 3 {
+            pin::pin_new(&self.loaded_before);
+        }
+        self.frames = self.frames.saturating_add(1);
         self.ui.draw(ui, self.port.as_ref(), &self.model);
         // Meters and host-driven read-outs keep moving without input.
         ui.ctx().request_repaint_after(Duration::from_millis(33));
+    }
+}
+
+/// Keeping the graphics stack loaded (Linux).
+///
+/// Creating a GL context makes the system load the GL dispatch libraries
+/// and a driver (Mesa, a vendor driver, or under WSL the D3D12 translation
+/// layer). Several of them register per-thread destructors. When the last
+/// editor window closes, the window toolkit unloads those libraries; the
+/// destructors are still registered, so the next thread that exits jumps
+/// into unmapped memory. In practice: opening the editor a second time
+/// crashes the host (reproduced here with `libEGL.so.1` and with WSL's
+/// `libd3d12core.so`).
+///
+/// The cure is to never let them unload: every library that appeared in
+/// the process while the editor's GL context was being created is marked
+/// `RTLD_NODELETE`. Only libraries the graphics stack pulled in are
+/// touched, not the host's.
+#[cfg(target_os = "linux")]
+mod pin {
+    use std::ffi::{c_char, c_int, c_void, CStr, CString};
+
+    #[repr(C)]
+    struct DlPhdrInfo {
+        addr: usize,
+        name: *const c_char,
+        // Further fields are not read.
+    }
+
+    extern "C" {
+        fn dl_iterate_phdr(callback: unsafe extern "C" fn(*mut DlPhdrInfo, usize, *mut c_void) -> c_int, data: *mut c_void) -> c_int;
+        fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+    }
+
+    const RTLD_LAZY: c_int = 0x0001;
+    const RTLD_NOLOAD: c_int = 0x0004;
+    const RTLD_NODELETE: c_int = 0x1000;
+
+    unsafe extern "C" fn collect(info: *mut DlPhdrInfo, _size: usize, data: *mut c_void) -> c_int {
+        // SAFETY: the loader passes a valid info record for the duration of
+        // the callback, and `data` is the `Vec` handed to `dl_iterate_phdr`
+        // by `loaded` below.
+        unsafe {
+            let names = &mut *(data as *mut Vec<CString>);
+            let name = (*info).name;
+            if !name.is_null() {
+                let name = CStr::from_ptr(name);
+                if !name.to_bytes().is_empty() {
+                    names.push(name.to_owned());
+                }
+            }
+        }
+        0
+    }
+
+    /// Paths of every shared object currently loaded.
+    pub fn loaded() -> Vec<CString> {
+        let mut names: Vec<CString> = Vec::new();
+        // SAFETY: `collect` only reads the records it is given and pushes
+        // into `names`, which outlives the call.
+        unsafe { dl_iterate_phdr(collect, (&mut names as *mut Vec<CString>).cast()) };
+        names
+    }
+
+    /// Marks every library loaded since `before` as never-unloadable.
+    pub fn pin_new(before: &[CString]) {
+        for name in loaded() {
+            if !before.contains(&name) {
+                // SAFETY: `RTLD_NOLOAD` never loads anything: it only adds
+                // the `RTLD_NODELETE` flag (and one reference, deliberately
+                // never released) to a library that is already loaded.
+                unsafe { dlopen(name.as_ptr(), RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE) };
+            }
+        }
     }
 }
 
@@ -134,6 +225,8 @@ impl EditorWindow {
         if !parent.is_supported() {
             return Err("this kind of parent window is not supported on this platform".into());
         }
+        #[cfg(target_os = "linux")]
+        let loaded_before = pin::loaded();
         let settings = EguiWindowSettings::new()
             .with_title(eh_core::PRODUCT_NAME)
             .with_size(Size::Physical(PhysicalSize::new(size.0.max(1), size.1.max(1))))
@@ -146,7 +239,14 @@ impl EditorWindow {
             host = host.with_main_thread(MainThread(f));
         }
         host = host.with_callbacks(Callbacks { resize: hooks.request_resize, destroyed: hooks.destroyed });
-        let app = App { ui: EditorUi::new(), port, model };
+        let app = App {
+            ui: EditorUi::new(),
+            port,
+            model,
+            #[cfg(target_os = "linux")]
+            loaded_before,
+            frames: 0,
+        };
         let window = EguiWindow::create_with_host(settings, app, Some(host)).map_err(|e| e.to_string())?;
         if visible {
             window.show().map_err(|e| e.to_string())?;
