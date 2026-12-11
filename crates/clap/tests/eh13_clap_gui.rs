@@ -114,7 +114,10 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
         let mut h = plugin.plugin_handle();
         assert!(gui.is_api_supported(&mut h, x11), "embedding in the platform's native window must be supported");
         assert!(!gui.is_api_supported(&mut h, GuiConfiguration { api_type: NATIVE.0, is_floating: true }), "floating is not offered");
-        assert!(!gui.is_api_supported(&mut h, GuiConfiguration { api_type: GuiApiType::WAYLAND, is_floating: false }), "native Wayland embedding is not offered");
+        assert!(
+            !gui.is_api_supported(&mut h, GuiConfiguration { api_type: GuiApiType::WAYLAND, is_floating: false }),
+            "native Wayland embedding is not offered"
+        );
         assert!(!gui.is_api_supported(&mut h, GuiConfiguration { api_type: NATIVE.1, is_floating: false }));
         assert_eq!(gui.get_preferred_api(&mut h).map(|c| (c.api_type, c.is_floating)), Some((NATIVE.0, false)));
         // Not created yet: nothing to size, parent or show.
@@ -152,6 +155,15 @@ fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
             host.child_visible()
         );
         assert_eq!(host.child_count(), 1, "exactly one child window");
+
+        // Optional evidence: EH_EDITOR_SNAPSHOT=<file.png> saves what the X
+        // server shows in the embedded editor (needs ImageMagick `import`).
+        #[cfg(target_os = "linux")]
+        if let (0, Some(path), Some(id)) = (round, std::env::var_os("EH_EDITOR_SNAPSHOT"), host.child_id()) {
+            host.wait(Duration::from_millis(1500), || pump(&mut plugin, &counters), |_| false);
+            let status = std::process::Command::new("import").arg("-window").arg(format!("0x{id:x}")).arg(&path).status();
+            println!("EH-13 CLAP GUI: editor snapshot -> {:?} ({status:?})", path);
+        }
 
         // Host-driven resize.
         host.resize(800, 600);

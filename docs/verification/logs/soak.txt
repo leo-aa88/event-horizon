@@ -1,1 +1,15 @@
 soak: 4 instances, 30 min wall clock, 48 kHz / 256, randomized automation; machine: 12th Gen Intel(R) Core(TM) i7-12650H; linux x86_64; 16 logical CPUs
+soak: 300 s, 337805 blocks, RSS Some(26356) KiB, worst block 6102 us, peak 0.980
+soak: 600 s, 673043 blocks, RSS Some(26356) KiB, worst block 39591 us, peak 0.980
+soak: 900 s, 1038650 blocks, RSS Some(26356) KiB, worst block 39591 us, peak 0.980
+soak: 1200 s, 1382815 blocks, RSS Some(26356) KiB, worst block 39591 us, peak 0.980
+soak: 1500 s, 1756911 blocks, RSS Some(26356) KiB, worst block 39591 us, peak 0.980
+soak: 1800 s, 2129809 blocks, RSS Some(26356) KiB, worst block 39591 us, peak 0.980
+
+## Soak result
+
+* wall clock: 30.0 min; audio processed per instance: 3.2 h; blocks: 2129809; parameter events: 7787940
+* block time (us): p50 199, p95 286, p99 453, max 39591 (the maximum reflects whatever else the machine was doing)
+* output: all finite, peak 0.9800 (ceiling 1.0), no tank poisoning
+* RSS: 26356 KiB after 60 s warm-up, 26356 KiB at the end, maximum 26356 KiB (growth +0 KiB)
+soak exit 0

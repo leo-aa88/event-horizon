@@ -33,8 +33,23 @@ mod imp {
             };
             let screen = &conn.setup().roots[screen_num];
             let window = conn.generate_id().ok()?;
-            let aux = CreateWindowAux::new().background_pixel(screen.black_pixel).event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::SUBSTRUCTURE_NOTIFY);
-            conn.create_window(x11rb::COPY_DEPTH_FROM_PARENT, window, screen.root, 40, 40, width, height, 0, WindowClass::INPUT_OUTPUT, 0, &aux).ok()?;
+            let aux = CreateWindowAux::new()
+                .background_pixel(screen.black_pixel)
+                .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::SUBSTRUCTURE_NOTIFY);
+            conn.create_window(
+                x11rb::COPY_DEPTH_FROM_PARENT,
+                window,
+                screen.root,
+                40,
+                40,
+                width,
+                height,
+                0,
+                WindowClass::INPUT_OUTPUT,
+                0,
+                &aux,
+            )
+            .ok()?;
             conn.map_window(window).ok()?;
             conn.flush().ok()?;
             Some(HostWindow { conn, window })
@@ -53,6 +68,11 @@ mod imp {
             self.children().len()
         }
 
+        /// X11 ID of the first child (for screenshots).
+        pub fn child_id(&self) -> Option<usize> {
+            self.children().first().map(|c| *c as usize)
+        }
+
         pub fn child_size(&self) -> Option<(u32, u32)> {
             let child = *self.children().first()?;
             let g = self.conn.get_geometry(child).ok()?.reply().ok()?;
@@ -61,7 +81,12 @@ mod imp {
 
         pub fn child_visible(&self) -> bool {
             let Some(child) = self.children().first().copied() else { return false };
-            self.conn.get_window_attributes(child).ok().and_then(|c| c.reply().ok()).map(|a| a.map_state == MapState::VIEWABLE).unwrap_or(false)
+            self.conn
+                .get_window_attributes(child)
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .map(|a| a.map_state == MapState::VIEWABLE)
+                .unwrap_or(false)
         }
 
         pub fn resize(&self, width: u16, height: u16) {
@@ -88,8 +113,9 @@ mod imp {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetWindow, IsWindowVisible, PeekMessageW, RegisterClassW, SetWindowPos, ShowWindow,
-        TranslateMessage, GW_CHILD, GW_HWNDNEXT, MSG, PM_REMOVE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SW_SHOWNOACTIVATE, WNDCLASSW, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetWindow, IsWindowVisible, PeekMessageW,
+        RegisterClassW, SetWindowPos, ShowWindow, TranslateMessage, GW_CHILD, GW_HWNDNEXT, MSG, PM_REMOVE, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOZORDER, SW_SHOWNOACTIVATE, WNDCLASSW, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
     };
 
     pub struct HostWindow {
@@ -181,7 +207,17 @@ mod imp {
 
         pub fn resize(&self, width: u16, height: u16) {
             // SAFETY: valid window handle; no pointers involved.
-            unsafe { SetWindowPos(self.hwnd, std::ptr::null_mut(), 0, 0, width as i32 + 16, height as i32 + 39, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) };
+            unsafe {
+                SetWindowPos(
+                    self.hwnd,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    width as i32 + 16,
+                    height as i32 + 39,
+                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            };
         }
 
         /// The host's message loop: the embedded editor is driven by it.

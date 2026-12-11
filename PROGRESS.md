@@ -1,54 +1,92 @@
 # Event Horizon — progress and evidence log
 
-Branch: `impl/event-horizon-v1` (nothing pushed; `main` untouched).
+Branch: `impl/event-horizon-v1` (nothing pushed; `main` untouched). Last updated 2026-12-10.
 Contract: [Event-Horizon-TDD.md](Event-Horizon-TDD.md). Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
-Decisions: [docs/adr/](docs/adr/). Evidence: [docs/verification/](docs/verification/).
+Decisions: [docs/adr/](docs/adr/). Evidence: [docs/verification/](docs/verification/README.md).
 
-Status words used here: **DONE** (implemented and verified by the command shown),
-**PARTIAL**, **NOT STARTED**, **BLOCKED** (cannot run here; reason given), **NOT RUN**.
-Nothing is marked DONE without a command that was actually run.
+Status words used here: **DONE** (implemented and verified by the command shown), **PARTIAL**, **BLOCKED** (cannot
+run here; reason given), **NOT RUN** (could be run, was not). Nothing is marked DONE without a command that was
+actually run on this machine.
 
 ## Boundary
 
 * This repository is `leo-aa88/event-horizon`. rawDAWg (`~/GitHub/rawDAWg`, HEAD
-  `26876b0cd657be8c906332d8f7ce2897561e9cef`, verified with `git rev-parse HEAD`) is read
-  only: no file in it was created, changed, built in place or committed.
-* No rawDAWg code is copied or linked. No rawDAWg ID is reused (see ADR 0001).
+  `26876b0cd657be8c906332d8f7ce2897561e9cef`, verified with `git rev-parse HEAD`) is read only: no file in it was
+  created, changed, rebuilt or committed. Its existing release binary was executed with `HOME` and
+  `XDG_CONFIG_HOME` pointing at a scratch directory, so its settings, catalogue and projects were not touched either.
+* No rawDAWg code is copied or linked. No rawDAWg ID is reused (ADR 0001).
 
 ## Slices
 
 | Slice | State | Evidence |
 |---|---|---|
-| 1 Foundation (workspace, toolchain pin, plan) | DONE | `rust-toolchain.toml`, `Cargo.lock` |
-| 2 Core engine (16-line dual FDN, diffusion, bands, safety, mix/bypass) | DONE | `cargo test -p event-horizon-core` |
-| 3 Recursive pitch, gravity, entropy, coupling, resonators | DONE | EH-03, EH-05 |
-| 4 Granular, reverse, time warp | DONE | EH-04 |
-| 5 Spectral freeze, 10 modes, 13 presets | DONE | EH-01, EH-05, EH-06 |
-| State/preset format, mutate/morph/undo model, RT transport | DONE | core unit tests, EH-10 |
-| Editor (egui UI, port, preset files, window embedding code) | DONE (UI logic); native embedding NOT YET TESTED | `cargo test -p event-horizon-editor` (17 tests) |
-| CLAP adapter | DONE at ABI level | `cargo test -p event-horizon-clap` (12 tests, dlopen) |
-| VST3 adapter | DONE at ABI level | `cargo test -p event-horizon-vst3` (13 tests, dlopen) |
-| Native GUI embedding tests (X11, Win32) | NOT STARTED | |
-| Tools (render, bench, soak, package, ABI smoke), CI | NOT STARTED | |
-| ADRs, README, user guide, verification docs | NOT STARTED | |
-| Validators, external hosts, rawDAWg journey, Windows | NOT STARTED | |
-| Mutation checks of major tests | NOT STARTED | |
+| Foundation (workspace, toolchain pin, lints, plan) | DONE | `rust-toolchain.toml`, `Cargo.lock`, `cargo clippy … -D warnings` exit 0 |
+| Core engine: dual 8-line FDN, diffusion, 4-band decay, safety, mix/bypass | DONE | `cargo test -p event-horizon-core` (83 unit tests), EH-01, EH-02, EH-07 |
+| Recursive pitch, gravity, entropy, coupling, resonators, chaos | DONE | EH-03, EH-05 |
+| Granular, reverse, time warp | DONE | EH-04 |
+| Spectral freeze, 10 modes, 13 presets | DONE | EH-01, EH-05, EH-06 |
+| State/preset format, mutate/morph/undo model, RT transport | DONE | core unit tests, EH-08, EH-09, EH-10 |
+| Editor (egui UI, control port, preset files, native embedding) | DONE | `cargo test -p event-horizon-editor` (4 + 13 tests, real pointer/keyboard input through `egui_kittest`) |
+| CLAP adapter | DONE | `eh13_clap_abi` (12, real `clap_entry` through `dlopen`), `eh13_clap_gui` (X11 and Win32 parent) |
+| VST3 adapter | DONE | `eh13_vst3_abi` (11, real `GetPluginFactory`), `eh13_vst3_gui` (X11 and Win32 parent) |
+| Tools: render, listen, bench, soak, package, install, abi-smoke | DONE | `cargo xtask <cmd>`; outputs in `docs/verification/` |
+| CI workflow (Ubuntu 22.04 + Windows 2022) | written, NOT RUN | `.github/workflows/ci.yml`; needs a push |
+| ADRs, README, user guide, verification docs | DONE | `docs/` |
+| Validators | DONE for clap-validator 0.4.1 and pluginval 1.0.4 (Linux and Windows); Steinberg SDK `validator` NOT RUN | `docs/verification/hosts-and-validators.md` |
+| rawDAWg journey (EH-12) | PARTIAL: scan, load, state restore, stand-in, remove/reinstall run; interactive and audible steps NOT RUN | `docs/verification/rawdawg.md` |
+| Windows | PARTIAL: gnu cross-build, all tests run natively on Windows 11; MSVC NOT RUN | `docs/verification/hosts-and-validators.md#windows` |
+| Mutation checks of the major tests | DONE, 26 of 26 killed | `python3 scripts/mutation_check.py`, `docs/verification/mutation.md` |
+
+## Last full gate run (2026-12-10, Linux, this tree)
+
+| Command | Exit | Note |
+|---|---|---|
+| `cargo fmt --all -- --check` | 0 | |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | 0 | |
+| `EH_REQUIRE_DISPLAY=1 LIBGL_ALWAYS_SOFTWARE=1 cargo test --workspace --locked --no-fail-fast` | 0 | 195 passed, 0 failed, 0 ignored; log in `docs/verification/logs/cargo-test-linux.txt` |
+| `cargo build --workspace --release --locked` | 0 | |
+| `cargo xtask package` then `sha256sum -c SHA256SUMS` in the package | 0 | 5 files OK |
+| `cargo xtask abi-smoke --clap … --vst3 …` on the packaged files | 0 | both formats bit-identical to the engine over 24000 frames |
+| Windows 11 (gnu cross-build): editor 4 + 13, CLAP ABI 12, VST3 ABI 11, both Win32 embedding tests | 0 | re-run after the last editor/test edits; core tests were run on Windows earlier and core has not changed since |
+
+`LIBGL_ALWAYS_SOFTWARE=1` is needed on this WSL machine only: the WSL D3D12 GL driver crashes intermittently when GL
+contexts are created and destroyed (crash dumps point into `swrast_dri.so` / `libigd12dxva64.so`, not into the plugin).
+
+## Open gates (none of these is claimed)
+
+| Gate | Status | What is needed |
+|---|---|---|
+| GitHub Actions on Ubuntu and Windows | NOT RUN | owner approval to push the branch |
+| Windows MSVC build and tests | NOT RUN | the CI job above, or a Rust MSVC toolchain on Windows |
+| Steinberg VST3 SDK `validator` | NOT RUN | build the VST3 SDK validator, run `validator "<bundle>"` |
+| A real DAW host other than rawDAWg (REAPER, Bitwig, …) | NOT RUN | none installed here |
+| rawDAWg interactive journey (add in the UI, bus/send, hear the tail, open the editor in the host, automate, bypass, save) | NOT RUN | a person at the GUI and an audio device; steps in `docs/verification/rawdawg.md` |
+| rawDAWg offline export compared with a reference render | BLOCKED | rawDAWg's export does not run third-party plugins (`docs/verification/rawdawg-host-findings.md`) |
+| Real-device xrun measurement | BLOCKED | WSL has no sound card (only ALSA `null`) |
+| Manual listening on Windows and Ubuntu | NOT RUN | `cargo xtask listen --out artifacts/listening`, then listen; manifest in `docs/verification/listening-manifest.md` |
+| GUI embedding on a native (non-WSL) Ubuntu GPU driver | NOT RUN | run `cargo test -p event-horizon-clap -p event-horizon-vst3` on a native Ubuntu machine |
+
+## Owner decisions still open
+
+* Vendor string `leo-aa88` and CLAP ID `com.leo-aa88.event-horizon` (implemented as proposed in ADR 0001; changing
+  them after a release breaks saved projects).
+* Licence expression `AGPL-3.0-or-later` vs `AGPL-3.0-only` (the repository LICENSE is the AGPL v3 text).
 
 ## Design notes that are easy to lose
 
 * Slew settling is bounded (`dsp::util::Slew` has a minimum step); Mix 0 is exact dry about 0.12 s after the change.
 * Gravity = one swept read head per line with a 30 ms wrap crossfade (the earlier dual-head version combed at small amounts).
-* Spectral phases are locked to magnitude peaks; an armed freeze captures at the first energy plateau.
-* Tests that load the plugin use `target/<profile>/deps/lib*.so` (fresh), not `target/<profile>/` (stale unless `cargo build` ran).
-* rawDAWg facts (from a read-only code survey, not yet re-verified by running it): CLAP output events are discarded,
-  `request_callback` is never serviced, tail is never queried, bypass stops calling `process`, offline export does not
-  load third-party plugins, VST3 `setProcessing` must return `kResultOk`, `IRunLoop` is offered on `IPlugFrame`,
-  scan output on stdout quarantines a module.
+* Spectral phases are locked to magnitude peaks; an armed freeze captures at the first energy plateau; the two
+  channels' STFT frames are staggered by half a hop so the FFT cost is spread over blocks.
+* Tests that load the plugin use the library next to the test executable (`target/<profile>/deps/`), not
+  `target/<profile>/`, which is stale unless `cargo build` ran.
+* The editor pins every library loaded during GL context creation (`RTLD_NODELETE`) so reopening the editor survives
+  drivers that register thread-local destructors.
+* rawDAWg host behaviour that matters to a plugin (verified by running it, or read from its source where marked) is in
+  `docs/verification/rawdawg-host-findings.md`.
 
 ## Exact next action
 
-1. Native embedding tests for the editor through both adapters (X11 here; Win32 in CI).
-2. `xtask`: render / listen / bench / soak / package / abi-smoke.
-3. Docs: ADR 0001 (scope, IDs, dependencies, license), ADR 0002 (invariants/failure model/limitations), plan, README, user guide.
-4. External verification: clap-validator, VST3 validator, rawDAWg scan + journey, Windows cross-build and run.
-5. Mutation checks, benchmarks, 30-minute soak, listening renders; write `docs/verification/`.
+1. Owner: approve `git push -u origin impl/event-horizon-v1` so CI runs (Ubuntu + Windows MSVC); fix whatever MSVC reports.
+2. Owner: interactive rawDAWg journey and listening pass on a machine with an audio device.
+3. Run the Steinberg `validator` and one more host per format and OS; add the logs to `docs/verification/logs/`.

@@ -196,13 +196,20 @@ impl EditorUi {
             let current = FACTORY.iter().find(|p| p.name == self.preset_name);
             let shown = if self.preset_name.is_empty() { "Choose a preset" } else { self.preset_name.as_str() };
             let mut picked = None;
-            egui::ComboBox::from_label("Preset").selected_text(shown.to_owned()).width(190.0).height(420.0).show_ui(ui, |ui| {
-                for (i, p) in FACTORY.iter().enumerate() {
-                    if ui.selectable_label(self.preset_name == p.name, p.name).on_hover_text(p.description).clicked() {
-                        picked = Some(i);
+            let preset_label = ui.label("Preset");
+            egui::ComboBox::from_id_salt("preset")
+                .selected_text(shown.to_owned())
+                .width(190.0)
+                .height(420.0)
+                .show_ui(ui, |ui| {
+                    for (i, p) in FACTORY.iter().enumerate() {
+                        if ui.selectable_label(self.preset_name == p.name, p.name).on_hover_text(p.description).clicked() {
+                            picked = Some(i);
+                        }
                     }
-                }
-            });
+                })
+                .response
+                .labelled_by(preset_label.id);
             if let Some(i) = picked {
                 let p = &FACTORY[i];
                 model.load_factory(p, &mut PortSink(port));
@@ -216,13 +223,20 @@ impl EditorUi {
             // Space (mode) selector.
             let mode = model.params().plain(ParamId::Mode) as usize;
             let mut new_mode = None;
-            egui::ComboBox::from_label("Space").selected_text(MODE_NAMES[mode.min(9)]).width(140.0).height(360.0).show_ui(ui, |ui| {
-                for (i, name) in MODE_NAMES.iter().enumerate() {
-                    if ui.selectable_label(i == mode, *name).clicked() {
-                        new_mode = Some(i);
+            let space_label = ui.label("Space");
+            egui::ComboBox::from_id_salt("space")
+                .selected_text(MODE_NAMES[mode.min(9)])
+                .width(140.0)
+                .height(360.0)
+                .show_ui(ui, |ui| {
+                    for (i, name) in MODE_NAMES.iter().enumerate() {
+                        if ui.selectable_label(i == mode, *name).clicked() {
+                            new_mode = Some(i);
+                        }
                     }
-                }
-            });
+                })
+                .response
+                .labelled_by(space_label.id);
             if let Some(i) = new_mode {
                 model.set_param("Space", ParamId::Mode, i as f64 / 9.0, &mut PortSink(port));
             }

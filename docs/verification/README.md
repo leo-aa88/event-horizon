@@ -1,0 +1,46 @@
+# Verification status
+
+Date: 2026-12-10 · Branch `impl/event-horizon-v1` · Machine: 12th Gen Intel Core i7-12650H, Windows 11 host with
+WSL2 Ubuntu 22.04 (kernel 5.15.167.4-microsoft-standard-WSL2), Rust 1.99.0.
+
+Words used: **PASS** (run here, result recorded), **PARTIAL** (part run, rest listed), **NOT RUN** (could be run but was
+not; command given), **BLOCKED** (cannot be run: reason given). Nothing below is inferred from documentation alone.
+
+## Gates
+
+| Gate | Status | Evidence |
+|---|---|---|
+| `cargo fmt --all -- --check` | PASS | exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | exit 0 |
+| `cargo test --workspace --locked` (Linux) | PASS, 195 tests, 0 failed | [logs/cargo-test-linux.txt](logs/cargo-test-linux.txt) (run with `EH_REQUIRE_DISPLAY=1 LIBGL_ALWAYS_SOFTWARE=1`) |
+| `cargo build --workspace --release --locked` (Linux) | PASS | exit 0 |
+| Test suite executed natively on Windows 11 | PASS (cross-built `x86_64-pc-windows-gnu`, run through WSL interop) | [hosts-and-validators.md](hosts-and-validators.md#windows) |
+| Windows MSVC build and tests | NOT RUN | needs the GitHub Actions workflow (nothing has been pushed) or a Windows Rust install |
+| GitHub Actions (Ubuntu + Windows) | NOT RUN | `.github/workflows/ci.yml` is written; running it needs a push, which needs owner approval |
+| EH-01 … EH-10 acceptance tests | PASS | [acceptance.md](acceptance.md) |
+| EH-11 editor tests (real input) | PASS | [acceptance.md](acceptance.md#eh-11) |
+| EH-12 rawDAWg journey | PARTIAL: scan, load, state restore, missing-plugin stand-in, remove/reinstall run; interactive and audible steps NOT RUN | [rawdawg.md](rawdawg.md) |
+| EH-13 ABI, GUI embedding, validators | PASS for what is listed; real DAW hosts other than rawDAWg NOT RUN | [hosts-and-validators.md](hosts-and-validators.md) |
+| EH-14 benchmark | PASS on this machine | [bench.md](bench.md) |
+| EH-14 30-minute soak | PASS: exit 0, output finite and below the ceiling, RSS growth 0 KiB after warm-up | [logs/soak.txt](logs/soak.txt), [acceptance.md](acceptance.md#eh-14) |
+| EH-14 real audio device xruns | BLOCKED | no sound card in WSL (only the ALSA `null` device) |
+| EH-15 listening renders | PASS (generated, all finite) | [listening-manifest.md](listening-manifest.md) |
+| EH-15 manual listening on Windows and Ubuntu | NOT RUN | needs a person and loudspeakers; see the manifest |
+| Mutation checks | PASS, 26 of 26 killed | [mutation.md](mutation.md) |
+| Licence audit | PASS | `cargo deny check licenses sources` → `licenses ok, sources ok` |
+| Packaging + checksums + ABI smoke on packaged files | PASS (Linux; Windows gnu build) | [hosts-and-validators.md](hosts-and-validators.md#packaging) |
+
+## Open items for the owner
+
+1. Approve a push of the branch so the Ubuntu and Windows (MSVC) CI jobs can run; until then the MSVC build is unverified.
+2. Listen to `artifacts/listening/` (regenerate with `cargo xtask listen --out artifacts/listening`) at a safe level on
+   both systems.
+3. Do the interactive part of the rawDAWg journey on a machine with an audio device ([rawdawg.md](rawdawg.md) lists the
+   exact steps that were not run).
+4. Try at least one more real host per format and OS (for example REAPER or Bitwig): none is installed here.
+5. Decide: vendor string / CLAP ID (implemented as proposed), `AGPL-3.0-or-later` vs `-only`.
+6. rawDAWg cannot render third-party plugins offline (see [rawdawg-host-findings.md](rawdawg-host-findings.md)); that
+   is a host limitation to report upstream, not something this plugin can change.
+7. Under WSL the GPU driver crashes intermittently when GL windows are created and destroyed
+   ([hosts-and-validators.md](hosts-and-validators.md#known-environment-issue-wsl-gpu-driver)). Not reproduced with
+   software rendering; worth one check on a native Ubuntu machine.

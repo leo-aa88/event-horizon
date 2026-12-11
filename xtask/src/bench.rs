@@ -321,7 +321,10 @@ pub fn soak(args: &Args) -> Res<()> {
         start.elapsed().as_secs_f64() / 60.0,
         audio_hours
     );
-    println!("* block time (us): p50 {:.0}, p95 {:.0}, p99 {:.0}, max {:.0} (the maximum reflects whatever else the machine was doing)", s.p50, s.p95, s.p99, s.max);
+    println!(
+        "* block time (us): p50 {:.0}, p95 {:.0}, p99 {:.0}, max {:.0} (the maximum reflects whatever else the machine was doing)",
+        s.p50, s.p95, s.p99, s.max
+    );
     println!("* output: all finite, peak {:.4} (ceiling 1.0), no tank poisoning", peak);
     match (warm_rss, end_rss) {
         (Some(w), Some(e)) => {
