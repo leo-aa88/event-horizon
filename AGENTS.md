@@ -8,20 +8,22 @@ This file is the single source of instructions for AI coding agents working in t
 - Product name and display brand: **Event Horizon**. It is an experimental stereo reverb and
   spatial instrument, distributed as **CLAP** and **VST3** for **Windows x64** and
   **Ubuntu x86_64**.
-- Repository `event-horizon`; packages `event-horizon-<version>-<linux|windows>-x86_64`;
+- Repository `rawdawg-audio/event-horizon` (transferred from `leo-aa88/event-horizon` on
+  2026-12-11); packages `event-horizon-<version>-<linux|windows>-x86_64`;
   plugin files `Event Horizon.clap` and `Event Horizon.vst3`; preset files end in
   `.eventhorizonpreset`.
 - Stable identities (ADR 0001; changing any of them breaks saved sessions): CLAP ID
   `com.leo-aa88.event-horizon`, the two VST3 class IDs in `crates/vst3`, vendor `leo-aa88`, the
   35 parameter IDs and keys in `crates/core/src/params.rs`, state document type
-  `event-horizon-state` version 1.
+  `event-horizon-state` version 1. They shipped in v0.2.0 and keep `leo-aa88` after the
+  repository's transfer: do not rename them to follow the repository owner.
 - The vendor string, the CLAP ID and the licence expression (`AGPL-3.0-or-later` against the
   AGPL v3 text in `LICENSE`) are implemented as proposed and are the owner's to confirm. Do not
   change them, `LICENSE`, or the legal publisher identity on your own.
 
 ## The boundary with rawDAWg
 
-rawDAWg (<https://github.com/leo-aa88/rawDAWg>) is a reference **host**. It is not this
+rawDAWg (<https://github.com/rawdawg-audio/rawDAWg>) is a reference **host**. It is not this
 project's implementation repository, dependency, runtime, package or distribution vehicle.
 
 - Never change rawDAWg: not its source, catalogue, native IDs, project format, adapters, effects,

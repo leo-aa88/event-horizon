@@ -42,9 +42,9 @@ The MSVC build is covered by CI (next section).
 
 ## GitHub Actions <a id="github-actions"></a>
 
-Workflow `.github/workflows/ci.yml`, [run 48746873366](https://github.com/leo-aa88/event-horizon/actions/runs/48746873366) on `main`, commit `e1d5cfb` (2026-12-11, after the
+Workflow `.github/workflows/ci.yml`, [run 48746873366](https://github.com/rawdawg-audio/event-horizon/actions/runs/48746873366) on `main`, commit `e1d5cfb` (2026-12-11, after the
 review fixes and the `windows-sys` 0.101.0 update): **both jobs green**. The first fully green run was
-[48721431204](https://github.com/leo-aa88/event-horizon/actions/runs/48721431204) on `b6b1e56`.
+[48721431204](https://github.com/rawdawg-audio/event-horizon/actions/runs/48721431204) on `b6b1e56`.
 
 | Job | Step | Result |
 |---|---|---|
@@ -60,7 +60,7 @@ review fixes and the `windows-sys` 0.101.0 update): **both jobs green**. The fir
 editor window fails there inside the windowing library's OpenGL setup: the plugin reports
 `could not create the editor window: The operation completed successfully. (0x00000000)` (a Win32 call that failed
 without setting an error code) through CLAP, VST3 `IPlugView::attached` returns `kResultFalse`, and neither format
-crashes ([run 48714516866](https://github.com/leo-aa88/event-horizon/actions/runs/48714516866), commit `38d5909`, where that step failed). Which OpenGL call fails was not
+crashes ([run 48714516866](https://github.com/rawdawg-audio/event-horizon/actions/runs/48714516866), commit `38d5909`, where that step failed). Which OpenGL call fails was not
 isolated. With the owner's approval the Windows job now downloads Mesa 26.3.1 for Windows
 (`pal1000/mesa-dist-win`, pinned by version and SHA-256) and places `opengl32.dll` and `libgallium_wgl.dll` next to the
 test executables for that one step; with it both tests pass (three open/resize/hide/show/close rounds each, then
@@ -77,12 +77,17 @@ The benchmark step is informational on shared runners; on the Windows runner (48
 patch p99 350 µs, all transforms at maximum in the worst mode p99 499 µs.
 
 **Release workflow.** `.github/workflows/release.yml` builds, unpacks and smoke-tests one archive per platform and
-publishes a GitHub Release; see `CONTRIBUTING.md`. Its dry run was executed on GitHub ([run 48750193884](https://github.com/leo-aa88/event-horizon/actions/runs/48750193884),
+publishes a GitHub Release; see `CONTRIBUTING.md`. Its dry run was executed on GitHub ([run 48750193884](https://github.com/rawdawg-audio/event-horizon/actions/runs/48750193884),
 commit `e1d5cfb`): the green CI run was found, the version resolved to 0.1.1 (patch over 0.1.0), and on both Ubuntu
 and Windows the version was stamped, the package built and archived, the archive unpacked again, its checksums
 verified, and both plugin binaries loaded through their real entry points (they report 0.1.1 and process audio
 identically to the engine). The publish job was skipped, as a dry run requires: no tag and no release exist. The
-publish job itself (creating the release and its tag) has therefore never run.
+publish job itself (creating the release and its tag) had therefore not run then.
+
+The first real release ran later the same day: [run 48834072142](https://github.com/rawdawg-audio/event-horizon/actions/runs/48834072142)
+on `main`, commit `d23a241`, all four jobs (resolve version, Ubuntu archive, Windows archive, publish) succeeded and
+published [v0.2.0](https://github.com/rawdawg-audio/event-horizon/releases/tag/v0.2.0) with
+`event-horizon-0.2.0-linux-x86_64.tar.gz`, `event-horizon-0.2.0-windows-x86_64.zip` and `SHA256SUMS.txt`.
 
 ## Validators
 

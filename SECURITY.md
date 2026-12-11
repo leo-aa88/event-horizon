@@ -8,7 +8,7 @@ maintained release branches.
 ## Reporting a vulnerability
 
 Please **do not open a public issue** for security problems. Report them privately through
-[GitHub private vulnerability reporting](https://github.com/leo-aa88/event-horizon/security/advisories/new).
+[GitHub private vulnerability reporting](https://github.com/rawdawg-audio/event-horizon/security/advisories/new).
 Include the affected version or commit, the plugin format (CLAP or VST3), the host, the steps or
 file that reproduce it, and the impact you expect. You should get an acknowledgement within a week.
 

@@ -18,7 +18,7 @@ not; command given), **BLOCKED** (cannot be run: reason given). Nothing below is
 | GitHub Actions, Ubuntu 22.04 | PASS: format, clippy, all 220 tests under Xvfb, release build, package, ABI smoke, checksums | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
 | GitHub Actions, Windows 2022 (MSVC) | PASS: format, clippy, 217 tests, release build, package, ABI smoke, and the two Win32 embedding tests on Mesa's software OpenGL (the runner has no GPU driver) | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
 | Win32 editor embedding on a real GPU driver | PASS with the gnu build on Windows 11; NOT RUN with the MSVC build | [hosts-and-validators.md](hosts-and-validators.md#windows) |
-| Release workflow | dry run PASS on Ubuntu and Windows (version 0.1.1 stamped, archives built, unpacked and smoke-tested); the publish step has never run; no release published | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
+| Release workflow | dry run PASS on Ubuntu and Windows (version 0.1.1 stamped, archives built, unpacked and smoke-tested); PASS publishing v0.2.0 (run 48834072142 on `d23a241`, 2026-12-11, all four jobs green) | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
 | EH-01 … EH-10 acceptance tests | PASS | [acceptance.md](acceptance.md) |
 | EH-11 editor tests (real input) | PASS | [acceptance.md](acceptance.md#eh-11) |
 | EH-12 rawDAWg journey | PARTIAL: scan, load, state restore, missing-plugin stand-in, remove/reinstall run; interactive and audible steps NOT RUN | [rawdawg.md](rawdawg.md) |

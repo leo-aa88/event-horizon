@@ -35,6 +35,6 @@ pub const CLAP_ID: &str = "com.leo-aa88.event-horizon";
 /// Vendor string.
 pub const VENDOR: &str = "leo-aa88";
 /// Project URL.
-pub const URL: &str = "https://github.com/leo-aa88/event-horizon";
+pub const URL: &str = "https://github.com/rawdawg-audio/event-horizon";
 /// Plugin version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

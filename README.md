@@ -4,10 +4,11 @@ An experimental stereo reverb and spatial instrument. Play one note or chord and
 diffuse, moving, rising or sinking, granular, frozen.
 
 Event Horizon is an ordinary third-party audio effect, distributed as **CLAP** and **VST3** for **Windows x64** and
-**Ubuntu x86_64**. It is developed and tested against [rawDAWg](https://github.com/leo-aa88/rawDAWg) as a reference host
+**Ubuntu x86_64**. It is developed and tested against [rawDAWg](https://github.com/rawdawg-audio/rawDAWg) as a reference host
 but does not depend on it, is not part of it, and works in other CLAP/VST3 hosts.
 
-> Status: version 0.1.0, not released. What is verified, and what is not yet, is listed in
+> Status: version 0.2.0, [released](https://github.com/rawdawg-audio/event-horizon/releases/tag/v0.2.0) on
+> 2026-12-11. What is verified, and what is not yet, is listed in
 > [PROGRESS.md](PROGRESS.md) and [docs/verification/](docs/verification/README.md).
 
 ## What it does

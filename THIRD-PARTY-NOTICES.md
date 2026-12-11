@@ -5,7 +5,7 @@ Its plugin binaries contain the following third-party software.
 
 ## Overview
 
-* MIT License (130 crates)
+* MIT License (134 crates)
 * GNU Affero General Public License v3.0 or later (5 crates)
 * Apache License 2.0 (5 crates)
 * Boost Software License 1.0 (2 crates)
@@ -21,10 +21,10 @@ Its plugin binaries contain the following third-party software.
 
 Used by:
 
-* event-horizon-clap 0.1.0 — https://github.com/leo-aa88/event-horizon
-* event-horizon-core 0.1.0 — https://github.com/leo-aa88/event-horizon
-* event-horizon-editor 0.1.0 — https://github.com/leo-aa88/event-horizon
-* event-horizon-vst3 0.1.0 — https://github.com/leo-aa88/event-horizon
+* event-horizon-clap 0.1.0 — https://github.com/rawdawg-audio/event-horizon
+* event-horizon-core 0.1.0 — https://github.com/rawdawg-audio/event-horizon
+* event-horizon-editor 0.1.0 — https://github.com/rawdawg-audio/event-horizon
+* event-horizon-vst3 0.1.0 — https://github.com/rawdawg-audio/event-horizon
 * xtask 0.1.0
 
 ```text
@@ -3002,9 +3002,13 @@ Used by:
 * windows-result 0.4.1 — https://github.com/microsoft/windows-rs
 * windows-strings 0.5.1 — https://github.com/microsoft/windows-rs
 * windows-sys 0.101.0 — https://github.com/microsoft/windows-rs
+* windows-sys 0.52.0 — https://github.com/microsoft/windows-rs
 * windows-sys 0.61.2 — https://github.com/microsoft/windows-rs
+* windows-targets 0.52.6 — https://github.com/microsoft/windows-rs
 * windows-threading 0.2.1 — https://github.com/microsoft/windows-rs
 * windows 0.62.2 — https://github.com/microsoft/windows-rs
+* windows_x86_64_gnu 0.52.6 — https://github.com/microsoft/windows-rs
+* windows_x86_64_msvc 0.52.6 — https://github.com/microsoft/windows-rs
 
 ```text
 MIT License

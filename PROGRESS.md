@@ -11,7 +11,9 @@ actually run on this machine.
 
 ## Boundary
 
-* This repository is `leo-aa88/event-horizon`. rawDAWg (`~/GitHub/rawDAWg`, HEAD
+* This repository is `rawdawg-audio/event-horizon` (transferred from `leo-aa88/event-horizon` to the
+  `rawdawg-audio` organization on 2026-12-11; GitHub redirects the old URLs). rawDAWg moved with it to
+  `rawdawg-audio/rawDAWg`; the boundary below is unchanged. rawDAWg (`~/GitHub/rawDAWg`, HEAD
   `26876b0cd657be8c906332d8f7ce2897561e9cef`, verified with `git rev-parse HEAD`) is read only: no file in it was
   created, changed, rebuilt or committed. Its existing release binary was executed with `HOME` and
   `XDG_CONFIG_HOME` pointing at a scratch directory, so its settings, catalogue and projects were not touched either.
@@ -32,7 +34,7 @@ actually run on this machine.
 | VST3 adapter | DONE | `eh13_vst3_abi` (11, real `GetPluginFactory`), `eh13_vst3_gui` (X11 and Win32 parent) |
 | Tools: render, listen, bench, soak, package, install, abi-smoke | DONE | `cargo xtask <cmd>`; outputs in `docs/verification/` |
 | CI workflow (Ubuntu 22.04 + Windows 2022) | DONE; both jobs green on `main` (`e1d5cfb`: 220 tests on Ubuntu, 219 on Windows); the Windows embedding tests run on Mesa's software OpenGL | `docs/verification/hosts-and-validators.md#github-actions` |
-| Release workflow, Dependabot, issue and PR templates, contributor and agent docs | DONE (release dry run green on both platforms; the publish step has never run; no release published) | `.github/`, `CONTRIBUTING.md`, `AGENTS.md` |
+| Release workflow, Dependabot, issue and PR templates, contributor and agent docs | DONE (dry run green on both platforms; v0.2.0 published 2026-12-11 by Release run 48834072142 on `d23a241`, all four jobs green) | `.github/`, `CONTRIBUTING.md`, `AGENTS.md` |
 | ADRs, README, user guide, verification docs | DONE | `docs/` |
 | Validators | DONE for clap-validator 0.4.1 and pluginval 1.0.4 (Linux and Windows); Steinberg SDK `validator` NOT RUN | `docs/verification/hosts-and-validators.md` |
 | rawDAWg journey (EH-12) | PARTIAL: scan, load, state restore, stand-in, remove/reinstall run; interactive and audible steps NOT RUN | `docs/verification/rawdawg.md` |
@@ -60,7 +62,6 @@ contexts are created and destroyed (crash dumps point into `swrast_dri.so` / `li
 | Gate | Status | What is needed |
 |---|---|---|
 | Win32 editor embedding of the MSVC build on a real GPU driver | NOT RUN (CI covers it on Mesa's software OpenGL; the gnu build passes on Windows 11 with a GPU driver) | a Windows machine with Rust MSVC and a GPU driver |
-| A published release | NOT DONE, owner's call | Actions → Release → Run workflow (try "dry run" first) |
 | Steinberg VST3 SDK `validator` | NOT RUN | build the VST3 SDK validator, run `validator "<bundle>"` |
 | A real DAW host other than rawDAWg (REAPER, Bitwig, …) | NOT RUN | none installed here |
 | rawDAWg interactive journey (add in the UI, bus/send, hear the tail, open the editor in the host, automate, bypass, save) | NOT RUN | a person at the GUI and an audio device; steps in `docs/verification/rawdawg.md` |
@@ -71,8 +72,8 @@ contexts are created and destroyed (crash dumps point into `swrast_dri.so` / `li
 
 ## Owner decisions still open
 
-* Vendor string `leo-aa88` and CLAP ID `com.leo-aa88.event-horizon` (implemented as proposed in ADR 0001; changing
-  them after a release breaks saved projects).
+* Vendor string `leo-aa88` and CLAP ID `com.leo-aa88.event-horizon`: no longer open. They shipped in v0.2.0, so
+  ADR 0001 fixes them; the repository's transfer to `rawdawg-audio` (2026-12-11) did not change them.
 * Licence expression `AGPL-3.0-or-later` vs `AGPL-3.0-only` (the repository LICENSE is the AGPL v3 text).
 
 ## Design notes that are easy to lose
@@ -90,6 +91,5 @@ contexts are created and destroyed (crash dumps point into `swrast_dri.so` / `li
 
 ## Exact next action
 
-1. Owner: when ready, cut the first release with the Release workflow (its dry run publishes nothing).
-2. Owner: interactive rawDAWg journey and listening pass on a machine with an audio device.
-3. Run the Steinberg `validator` and one more host per format and OS; add the logs to `docs/verification/logs/`.
+1. Owner: interactive rawDAWg journey and listening pass on a machine with an audio device.
+2. Run the Steinberg `validator` and one more host per format and OS; add the logs to `docs/verification/logs/`.

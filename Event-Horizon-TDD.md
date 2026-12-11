@@ -2,8 +2,8 @@
 ## Technical Design Document / implementation and review contract
 
 **Status:** revised proposal for independent implementation · **Date:** 2026-12-10
-**Target repository:** proposed `leo-aa88/event-horizon` (new independent repository; not yet created/verified).
-**Reference host:** [rawDAWg](https://github.com/leo-aa88/rawDAWg) at [26876b0](https://github.com/leo-aa88/rawDAWg/commit/26876b0cd657be8c906332d8f7ce2897561e9cef). Reference only, not a dependency.
+**Repository:** `rawdawg-audio/event-horizon` (created as `leo-aa88/event-horizon`; transferred to the `rawdawg-audio` organization on 2026-12-11).
+**Reference host:** [rawDAWg](https://github.com/rawdawg-audio/rawDAWg) at [26876b0](https://github.com/rawdawg-audio/rawDAWg/commit/26876b0cd657be8c906332d8f7ce2897561e9cef). Reference only, not a dependency.
 **Product:** Event Horizon — experimental stereo spatial processor, independently installable CLAP/VST3 audio effect for Windows and Ubuntu.
 **Document intent:** end-to-end implementation and review contract, not a claim of completed implementation. MUST/SHOULD denote acceptance requirements/recommendations.
 
@@ -37,7 +37,7 @@ One core implementation, one editor implementation, two thin adapters. No generi
 
 ### 2.2 Reference host, not a code target
 
-The inspected rawDAWg reference has standard CLAP/VST3 third-party hosting, isolated scanning/quarantine, mixer insert browser, generic parameter controls, native editor embedding, opaque plugin state and an offline renderer. See [README](https://github.com/leo-aa88/rawDAWg/blob/26876b0cd657be8c906332d8f7ce2897561e9cef/README.md), [PLUGIN_API](https://github.com/leo-aa88/rawDAWg/blob/26876b0cd657be8c906332d8f7ce2897561e9cef/docs/PLUGIN_API.md), [TESTING](https://github.com/leo-aa88/rawDAWg/blob/26876b0cd657be8c906332d8f7ce2897561e9cef/docs/TESTING.md), and `crates/plugin-host`, `crates/app/src/ui/mixer.rs` for actual host support. The rawDAWg AGENTS.md governs that repository only; use its RT discipline as a reference and create Event Horizon's own plan/ADR/evidence. Its own reverb, granular, spectral and rack algorithms are illustrative, not dependencies.
+The inspected rawDAWg reference has standard CLAP/VST3 third-party hosting, isolated scanning/quarantine, mixer insert browser, generic parameter controls, native editor embedding, opaque plugin state and an offline renderer. See [README](https://github.com/rawdawg-audio/rawDAWg/blob/26876b0cd657be8c906332d8f7ce2897561e9cef/README.md), [PLUGIN_API](https://github.com/rawdawg-audio/rawDAWg/blob/26876b0cd657be8c906332d8f7ce2897561e9cef/docs/PLUGIN_API.md), [TESTING](https://github.com/rawdawg-audio/rawDAWg/blob/26876b0cd657be8c906332d8f7ce2897561e9cef/docs/TESTING.md), and `crates/plugin-host`, `crates/app/src/ui/mixer.rs` for actual host support. The rawDAWg AGENTS.md governs that repository only; use its RT discipline as a reference and create Event Horizon's own plan/ADR/evidence. Its own reverb, granular, spectral and rack algorithms are illustrative, not dependencies.
 
 Test against a released/current rawDAWg checkout in a disposable test project, never modify its source or require a fork. Scan installed standard bundles; ensure no duplicates, quarantine on failure, stereo audio and generic parameters, custom editor, save/reopen, bypass, automation and offline export. Report any host behavior not currently supported (e.g. particular host editor or automation feature) independently; do not relabel unsupported paths as PASS.
 

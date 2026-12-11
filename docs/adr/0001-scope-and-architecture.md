@@ -48,6 +48,10 @@ not used; a test asserts it.
 **Owner confirmation needed before the first public release:** vendor string and CLAP ID (the TDD lists them as proposed).
 They are implemented as above and must not change after a release.
 
+**2026-12-11:** v0.2.0 was published with the values above, so they are now fixed. The same day the repository moved
+from `leo-aa88/event-horizon` to the `rawdawg-audio` organization; the vendor string and the CLAP ID keep `leo-aa88`
+and are not renamed to follow the repository.
+
 ## Dependencies (pinned in `Cargo.toml`, locked in `Cargo.lock`; all from crates.io, no git dependencies)
 
 | Crate | Version | Why | Licence |
