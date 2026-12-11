@@ -7,17 +7,11 @@ use crate::engine::{FreezeStatus, Meter};
 use crate::params::{ParamId, ParamValues, PARAM_COUNT};
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 
-/// Current parameter values (normalized), readable from any thread.
-///
-/// `epoch(id)` counts changes that did *not* come from the plugin editor
-/// (host automation, host state restore). The editor uses it to tell its own
-/// edits from external ones.
+/// Current parameter values (normalized), readable from any thread: what
+/// the host is told when it asks for a value and what a saved state holds.
 #[derive(Debug)]
 pub struct SharedParams {
     values: [AtomicU64; PARAM_COUNT],
-    epochs: [AtomicU32; PARAM_COUNT],
-    /// Bumped on every full restore.
-    restore_epoch: AtomicU32,
 }
 
 impl Default for SharedParams {
@@ -28,11 +22,7 @@ impl Default for SharedParams {
 
 impl SharedParams {
     pub fn new(values: &ParamValues) -> Self {
-        SharedParams {
-            values: std::array::from_fn(|i| AtomicU64::new(values.0[i].to_bits())),
-            epochs: std::array::from_fn(|_| AtomicU32::new(0)),
-            restore_epoch: AtomicU32::new(0),
-        }
+        SharedParams { values: std::array::from_fn(|i| AtomicU64::new(values.0[i].to_bits())) }
     }
 
     #[inline]
@@ -46,30 +36,17 @@ impl SharedParams {
         self.values[id.index()].store(normalized.to_bits(), Ordering::Relaxed);
     }
 
-    /// Stores a value that originated outside the editor and bumps the
-    /// parameter's epoch.
+    /// Stores a value that originated outside the editor (host automation).
     #[inline]
     pub fn set_from_host(&self, id: ParamId, normalized: f64) {
         self.values[id.index()].store(normalized.to_bits(), Ordering::Relaxed);
-        self.epochs[id.index()].fetch_add(1, Ordering::Relaxed);
     }
 
-    #[inline]
-    pub fn epoch(&self, id: ParamId) -> u32 {
-        self.epochs[id.index()].load(Ordering::Relaxed)
-    }
-
-    /// Replaces every value (state restore) and bumps the restore epoch.
+    /// Replaces every value (state restore).
     pub fn set_all_from_host(&self, values: &ParamValues) {
         for (slot, v) in self.values.iter().zip(values.0.iter()) {
             slot.store(v.to_bits(), Ordering::Relaxed);
         }
-        self.restore_epoch.fetch_add(1, Ordering::Release);
-    }
-
-    #[inline]
-    pub fn restore_epoch(&self) -> u32 {
-        self.restore_epoch.load(Ordering::Acquire)
     }
 
     pub fn snapshot(&self) -> ParamValues {
@@ -93,21 +70,35 @@ pub struct EditEvent {
     pub id: ParamId,
     /// Normalized value (meaningful for [`EditKind::Value`]).
     pub value: f64,
+    /// Restore generation the edit was made in (see [`edit_epoch`]): an
+    /// edit made before a later state restore must not be applied on top of
+    /// the restored state.
+    pub epoch: u8,
 }
 
 const VALUE_BITS: u32 = 48;
 const VALUE_MAX: u64 = (1 << VALUE_BITS) - 1;
+/// Number of distinct restore generations an event can carry.
+pub const EDIT_EPOCHS: u32 = 64;
+
+/// The generation tag for restore number `restores` (wraps; an edit would
+/// have to wait in the queue across 64 restores to be mistaken for current).
+#[inline]
+pub fn edit_epoch(restores: u32) -> u8 {
+    (restores % EDIT_EPOCHS) as u8
+}
 
 impl EditEvent {
-    /// Packs into one word. The value is quantized to 48 bits (about
-    /// 3.6e-15), far below any audible or stepped resolution.
+    /// Packs into one word: 6 bits generation, 2 bits kind, 8 bits
+    /// parameter, 48 bits value (quantized to about 3.6e-15, far below any
+    /// audible or stepped resolution).
     pub fn pack(&self) -> u64 {
         let v = (self.value.clamp(0.0, 1.0) * VALUE_MAX as f64).round() as u64;
-        ((self.kind as u64) << 56) | ((self.id.id() as u64) << 48) | v
+        ((self.epoch as u64 % EDIT_EPOCHS as u64) << 58) | ((self.kind as u64) << 56) | ((self.id.id() as u64) << 48) | v
     }
 
     pub fn unpack(word: u64) -> Option<EditEvent> {
-        let kind = match word >> 56 {
+        let kind = match (word >> 56) & 0x3 {
             0 => EditKind::Value,
             1 => EditKind::Begin,
             2 => EditKind::End,
@@ -115,7 +106,7 @@ impl EditEvent {
         };
         let id = ParamId::from_id(((word >> 48) & 0xff) as u32)?;
         let value = (word & VALUE_MAX) as f64 / VALUE_MAX as f64;
-        Some(EditEvent { kind, id, value })
+        Some(EditEvent { kind, id, value, epoch: (word >> 58) as u8 })
     }
 }
 
@@ -162,6 +153,16 @@ impl EditQueue {
         true
     }
 
+    /// Consumer side: the next event without removing it. Wait-free.
+    pub fn peek(&self) -> Option<EditEvent> {
+        let head = self.head.load(Ordering::Relaxed);
+        let tail = self.tail.load(Ordering::Acquire);
+        if head == tail {
+            return None;
+        }
+        EditEvent::unpack(self.slots[head & self.mask].load(Ordering::Relaxed))
+    }
+
     /// Consumer side. Wait-free.
     pub fn pop(&self) -> Option<EditEvent> {
         let head = self.head.load(Ordering::Relaxed);
@@ -186,37 +187,54 @@ impl EditQueue {
 pub struct RestoreMailbox {
     seq: AtomicU32,
     values: [AtomicU64; PARAM_COUNT],
+    /// Caller-defined tag delivered with the set (the restore generation).
+    tag: AtomicU32,
 }
 
 impl Default for RestoreMailbox {
     fn default() -> Self {
-        RestoreMailbox { seq: AtomicU32::new(0), values: std::array::from_fn(|_| AtomicU64::new(0)) }
+        RestoreMailbox { seq: AtomicU32::new(0), values: std::array::from_fn(|_| AtomicU64::new(0)), tag: AtomicU32::new(0) }
     }
 }
 
 impl RestoreMailbox {
     /// Posts a complete set. Callers serialize posts (single writer).
     pub fn post(&self, values: &ParamValues) {
-        self.seq.fetch_add(1, Ordering::AcqRel); // odd: writing
-        for (slot, v) in self.values.iter().zip(values.0.iter()) {
-            slot.store(v.to_bits(), Ordering::Relaxed);
-        }
-        self.seq.fetch_add(1, Ordering::AcqRel); // even: complete
+        self.post_tagged(values, 0);
     }
 
     /// Takes the latest complete post that `last_seen` has not consumed.
     /// Wait-free.
     pub fn take(&self, last_seen: &mut u32) -> Option<ParamValues> {
+        self.take_tagged(last_seen).map(|(values, _)| values)
+    }
+
+    /// Posts a complete set together with a tag the reader gets back with
+    /// exactly this set. Callers serialize posts (single writer).
+    pub fn post_tagged(&self, values: &ParamValues, tag: u32) {
+        self.seq.fetch_add(1, Ordering::AcqRel); // odd: writing
+        self.tag.store(tag, Ordering::Release);
+        for (slot, v) in self.values.iter().zip(values.0.iter()) {
+            // Release/Acquire on every slot: a reader that sees a value of
+            // this post is then guaranteed to see the sequence change too.
+            slot.store(v.to_bits(), Ordering::Release);
+        }
+        self.seq.fetch_add(1, Ordering::AcqRel); // even: complete
+    }
+
+    /// Like [`take`](Self::take), with the tag of that post.
+    pub fn take_tagged(&self, last_seen: &mut u32) -> Option<(ParamValues, u32)> {
         let s1 = self.seq.load(Ordering::Acquire);
         if s1 & 1 == 1 || s1 == *last_seen {
             return None;
         }
-        let v = ParamValues(std::array::from_fn(|i| f64::from_bits(self.values[i].load(Ordering::Relaxed))));
+        let tag = self.tag.load(Ordering::Acquire);
+        let v = ParamValues(std::array::from_fn(|i| f64::from_bits(self.values[i].load(Ordering::Acquire))));
         if self.seq.load(Ordering::Acquire) != s1 {
             return None;
         }
         *last_seen = s1;
-        Some(v)
+        Some((v, tag))
     }
 }
 
@@ -290,6 +308,9 @@ impl SharedMeter {
             grains_skipped: self.grains_skipped.load(Ordering::Relaxed),
             poison_resets: self.poison.load(Ordering::Relaxed),
             freeze: FreezeStatus::from_u8(self.freeze.load(Ordering::Relaxed)),
+            // Engine-side test observables; not published to the editor.
+            tank_drive: 0.0,
+            tank_peak: 0.0,
         };
         (m, self.seq.load(Ordering::Acquire))
     }
@@ -315,9 +336,10 @@ mod tests {
             for kind in [EditKind::Value, EditKind::Begin, EditKind::End] {
                 for k in 0..=1000 {
                     let value = k as f64 / 1000.0;
-                    let e = EditEvent { kind, id, value };
+                    let epoch = (k % EDIT_EPOCHS as usize) as u8;
+                    let e = EditEvent { kind, id, value, epoch };
                     let back = EditEvent::unpack(e.pack()).unwrap();
-                    assert_eq!((back.kind, back.id), (kind, id));
+                    assert_eq!((back.kind, back.id, back.epoch), (kind, id, epoch));
                     assert!((back.value - value).abs() < 1e-13);
                     // Stepped values survive canonicalization exactly.
                     if id.desc().is_stepped() {
@@ -327,6 +349,7 @@ mod tests {
             }
         }
         assert_eq!(EditEvent::unpack(0xff << 56), None);
+        assert_eq!(edit_epoch(EDIT_EPOCHS + 3), 3);
         assert_eq!(EditEvent::unpack(0), None); // id 0 does not exist
     }
 
@@ -334,11 +357,13 @@ mod tests {
     fn queue_is_fifo_bounded_and_reports_full() {
         let q = EditQueue::new(8);
         assert_eq!(q.capacity(), 8);
-        let ev = |i: usize| EditEvent { kind: EditKind::Value, id: ParamId::Mix, value: i as f64 / 100.0 };
+        let ev = |i: usize| EditEvent { kind: EditKind::Value, id: ParamId::Mix, value: i as f64 / 100.0, epoch: 0 };
         for i in 0..8 {
             assert!(q.push(ev(i)));
         }
         assert!(!q.push(ev(99)), "full queue must refuse, not overwrite");
+        assert_eq!(q.peek(), q.peek(), "peek does not consume");
+        assert!((q.peek().unwrap().value - 0.0).abs() < 1e-12);
         for i in 0..8 {
             assert!((q.pop().unwrap().value - i as f64 / 100.0).abs() < 1e-12);
         }
@@ -353,7 +378,7 @@ mod tests {
             let q = q.clone();
             std::thread::spawn(move || {
                 for i in 0..total {
-                    let e = EditEvent { kind: EditKind::Value, id: ParamId::Decay, value: (i % 1000) as f64 / 1000.0 };
+                    let e = EditEvent { kind: EditKind::Value, id: ParamId::Decay, value: (i % 1000) as f64 / 1000.0, epoch: 0 };
                     while !q.push(e) {
                         std::thread::yield_now();
                     }
@@ -382,6 +407,8 @@ mod tests {
         mb.post(&a);
         assert_eq!(mb.take(&mut seen), Some(a));
         assert!(mb.take(&mut seen).is_none());
+        mb.post_tagged(&a, 41);
+        assert_eq!(mb.take_tagged(&mut seen), Some((a, 41)));
 
         // A writer hammering alternate sets must never produce a mixed read.
         let all = |x: f64| ParamValues([x; PARAM_COUNT]);
@@ -405,17 +432,13 @@ mod tests {
     }
 
     #[test]
-    fn shared_params_track_external_changes_only() {
+    fn shared_params_hold_the_latest_value_from_either_side() {
         let p = SharedParams::default();
         p.set_from_editor(ParamId::Mix, 0.8);
         assert_eq!(p.get(ParamId::Mix), 0.8);
-        assert_eq!(p.epoch(ParamId::Mix), 0);
         p.set_from_host(ParamId::Mix, 0.2);
-        assert_eq!(p.epoch(ParamId::Mix), 1);
-        assert_eq!(p.epoch(ParamId::Decay), 0);
-        let r = p.restore_epoch();
+        assert_eq!(p.get(ParamId::Mix), 0.2);
         p.set_all_from_host(&ParamValues::default());
-        assert_eq!(p.restore_epoch(), r + 1);
         assert_eq!(p.snapshot(), ParamValues::default());
     }
 

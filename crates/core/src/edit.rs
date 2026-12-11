@@ -134,6 +134,9 @@ pub struct EditModel {
     undo: VecDeque<HistoryEntry>,
     redo: Vec<HistoryEntry>,
     gesture: Option<OpenGesture>,
+    /// Parameters whose gesture the host was told had begun and that lost
+    /// their gesture to a host restore: the host is still owed an `end`.
+    orphans: Vec<ParamId>,
 }
 
 impl Default for EditModel {
@@ -144,7 +147,7 @@ impl Default for EditModel {
 
 impl EditModel {
     pub fn new(state: PluginState) -> Self {
-        EditModel { state, undo: VecDeque::new(), redo: Vec::new(), gesture: None }
+        EditModel { state, undo: VecDeque::new(), redo: Vec::new(), gesture: None, orphans: Vec::new() }
     }
 
     /// The persisted state (parameters as the editor knows them, locks,
@@ -196,6 +199,7 @@ impl EditModel {
 
     /// Starts a gesture over `ids`. A gesture already open is closed first.
     pub fn begin_gesture(&mut self, label: &str, ids: &[ParamId], sink: &mut dyn ParamSink) {
+        self.settle_gestures(sink);
         if self.gesture.is_some() {
             self.end_gesture(sink);
         }
@@ -227,6 +231,7 @@ impl EditModel {
 
     /// Ends the open gesture and records one undo entry if anything changed.
     pub fn end_gesture(&mut self, sink: &mut dyn ParamSink) {
+        self.settle_gestures(sink);
         let Some(g) = self.gesture.take() else { return };
         let mut changes = Vec::new();
         for (id, before) in g.before {
@@ -241,6 +246,38 @@ impl EditModel {
 
     pub fn gesture_open(&self) -> bool {
         self.gesture.is_some()
+    }
+
+    /// Drops the open gesture without an undo entry, remembering that the
+    /// host is still owed an `end` for each of its parameters.
+    fn orphan_gesture(&mut self) {
+        if let Some(g) = self.gesture.take() {
+            for (id, _) in g.before {
+                if !self.orphans.contains(&id) {
+                    self.orphans.push(id);
+                }
+            }
+        }
+    }
+
+    /// `true` while the host is owed gesture ends (see [`settle_gestures`](Self::settle_gestures)).
+    pub fn gestures_owed(&self) -> bool {
+        !self.orphans.is_empty()
+    }
+
+    /// Sends the gesture ends the host is still owed after a host restore
+    /// interrupted a drag. The editor calls this every frame.
+    pub fn settle_gestures(&mut self, sink: &mut dyn ParamSink) {
+        for id in self.orphans.drain(..) {
+            sink.end(id);
+        }
+    }
+
+    /// The editor is going away: ends whatever gesture is open at the host
+    /// (a drag in progress still counts as one undoable edit).
+    pub fn editor_closing(&mut self, sink: &mut dyn ParamSink) {
+        self.end_gesture(sink);
+        self.settle_gestures(sink);
     }
 
     /// One complete single-parameter edit (click, toggle, typed value).
@@ -309,7 +346,15 @@ impl EditModel {
         let mut state = self.state.clone();
         state.params.set_plain(ParamId::Freeze, 0.0);
         state.params.set_plain(ParamId::Bypass, 0.0);
-        Preset { name: name.to_owned(), description: description.to_owned(), author: author.to_owned(), state }
+        // Never write a document the reader would refuse: texts are cut to
+        // the limits the format allows.
+        let cut = |text: &str, max: usize| text.chars().take(max).collect::<String>();
+        Preset {
+            name: cut(name, crate::state::MAX_NAME_CHARS),
+            description: cut(description, crate::state::MAX_DESCRIPTION_CHARS),
+            author: cut(author, crate::state::MAX_NAME_CHARS),
+            state,
+        }
     }
 
     // ---- Locks ---------------------------------------------------------------
@@ -497,7 +542,9 @@ impl EditModel {
         let Some(target) = self.morph_values(x, y) else {
             return;
         };
-        self.state.xy = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        // A non-finite position (a degenerate pad rectangle) keeps the old one.
+        let axis = |v: f64, old: f64| if v.is_finite() { v.clamp(0.0, 1.0) } else { old };
+        self.state.xy = (axis(x, self.state.xy.0), axis(y, self.state.xy.1));
         for id in ParamId::ALL {
             self.gesture_set(id, target.get(id), sink);
         }
@@ -591,19 +638,19 @@ impl EditModel {
     /// The host restored a complete state (session load, host undo, preset
     /// handled by the host). Replaces everything and clears local history.
     pub fn host_restored(&mut self, state: PluginState) {
+        self.orphan_gesture();
         self.state = state;
         self.undo.clear();
         self.redo.clear();
-        self.gesture = None;
     }
 
     /// The host restored parameter values only (VST3 component state).
     /// Locks, corners and mutation settings are kept; history is cleared.
     pub fn host_restored_params(&mut self, params: &ParamValues) {
+        self.orphan_gesture();
         self.state.params = *params;
         self.undo.clear();
         self.redo.clear();
-        self.gesture = None;
     }
 
     /// Editor preference.

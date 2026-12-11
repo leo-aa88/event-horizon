@@ -778,6 +778,10 @@ fn editor_edits_become_host_gestures_and_telemetry_needs_the_connection() {
     port.set(ParamId::Decay, 0.75);
     port.end(ParamId::Decay);
     let id = ParamId::Decay.id();
+    // Nothing reaches the host while the editor is still inside its frame
+    // (it holds its model lock there); the frame's end delivers everything.
+    assert!(log.lock().unwrap().is_empty(), "the host was called from inside the editor's frame");
+    port.frame_done();
     assert_eq!(
         *log.lock().unwrap(),
         vec![format!("begin {id}"), format!("perform {id} 0.250000"), format!("perform {id} 0.750000"), format!("end {id}")],

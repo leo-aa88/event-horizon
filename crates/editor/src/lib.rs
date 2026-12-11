@@ -22,6 +22,19 @@ pub use port::{HostPort, LoopbackPort, PortSink};
 pub use ui::EditorUi;
 pub use window::{EditorWindow, HostHooks, ParentWindow};
 
+/// The editor of an instance is going away (the host closed or destroyed
+/// it), possibly in the middle of a drag: ends whatever gesture is open so
+/// the host is not left waiting, then lets the adapter deliver it.
+pub fn editor_closing(port: &dyn HostPort, model: &std::sync::Mutex<eh_core::edit::EditModel>) {
+    let mut guard = match model.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    guard.editor_closing(&mut PortSink(port));
+    drop(guard);
+    port.frame_done();
+}
+
 /// Initial logical size of the editor.
 pub const INITIAL_SIZE: (u32, u32) = (640, 480);
 /// Smallest logical size the layout is designed for.

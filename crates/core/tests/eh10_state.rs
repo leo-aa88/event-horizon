@@ -83,7 +83,7 @@ fn mutation_continues_deterministically_after_a_reload() {
 }
 
 #[test]
-fn rejected_documents_leave_the_current_patch_untouched() {
+fn malformed_documents_are_rejected_as_a_whole() {
     let current = elaborate_state();
     let good = current.to_bytes();
     let text = String::from_utf8(good.clone()).unwrap();
@@ -96,20 +96,19 @@ fn rejected_documents_leave_the_current_patch_untouched() {
         (good[..good.len() / 2].to_vec(), "truncated"),
         (vec![b' '; eh_core::state::MAX_STATE_BYTES + 1], "oversized"),
     ];
+    // The loader is a pure function from bytes to a complete state or an
+    // error: it has no access to a live patch, so nothing can be half
+    // applied by it. That a rejected document leaves a *running instance*
+    // untouched is checked through the real plugin entry points
+    // (`state_roundtrips_and_malformed_state_is_rejected_atomically` in
+    // eh13_clap_abi, `component_and_controller_state_use_the_canonical_document`
+    // in eh13_vst3_abi) and through the editor
+    // (`preset_files_save_load_and_reject_through_the_ui` in eh11_editor).
     for (doc, what) in bad {
-        // The loader is a pure function: it returns an error and has no
-        // access to the live state, so nothing can be half-applied.
-        let mut live = current.clone();
         match PluginState::from_bytes(&doc) {
             Ok(_) => panic!("{what}: document was accepted"),
-            Err(e) => {
-                assert!(!format!("{e}").is_empty());
-                if let Ok(s) = PluginState::from_bytes(&doc) {
-                    live = s;
-                }
-            }
+            Err(e) => assert!(!format!("{e}").is_empty(), "{what}: the error says nothing"),
         }
-        assert_eq!(live, current, "{what}: live state changed");
     }
     assert!(matches!(PluginState::from_bytes(b"{}"), Err(StateError::WrongFormat)));
 }
@@ -135,10 +134,8 @@ fn preset_file_roundtrip_reproduces_the_sound_and_wrong_types_are_refused() {
     // A host state blob is not a preset, and the other way round.
     assert_eq!(Preset::from_bytes(&model.state().to_bytes()).unwrap_err(), StateError::WrongFormat);
     assert_eq!(PluginState::from_bytes(&bytes).unwrap_err(), StateError::WrongFormat);
-    // A failed import changes nothing.
-    let before = target.state().clone();
+    // An incomplete preset document is refused as a whole.
     assert!(Preset::from_bytes(b"{\"format\":\"event-horizon-preset\"}").is_err());
-    assert_eq!(*target.state(), before);
 }
 
 #[test]

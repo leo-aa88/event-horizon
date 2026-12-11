@@ -1,7 +1,10 @@
 name: CI
 
+# Pushes to main and every pull request. Branch pushes are not listed: a pull request branch
+# would otherwise be checked twice.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -70,7 +73,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Everything except the two editor embedding tests, which run last (see below).
       - name: Test (all but the editor embedding tests)
-        run: cargo test --workspace --locked --no-fail-fast --lib --bins --test 'eh0*' --test 'eh1[01]*' --test 'eh13_*_abi'
+        run: cargo test --workspace --locked --no-fail-fast --lib --bins --test 'eh0*' --test 'eh1[01]*' --test 'eh13_*_abi' --test 'review_*'
       - name: Release build
         run: cargo build --workspace --release --locked
       - name: Package

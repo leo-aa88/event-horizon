@@ -214,6 +214,12 @@ pub struct Meter {
     /// Emergency resets caused by a non-finite tank value (total).
     pub poison_resets: u32,
     pub freeze: FreezeStatus,
+    /// Largest magnitude the tank bound was asked to pass since the last
+    /// take, and the largest it let through into the tank (by construction
+    /// never above the tank ceiling). Not shown in the editor; they make
+    /// the tank bound observable to tests.
+    pub tank_drive: f32,
+    pub tank_peak: f32,
 }
 
 impl Default for Meter {
@@ -227,6 +233,8 @@ impl Default for Meter {
             grains_skipped: 0,
             poison_resets: 0,
             freeze: FreezeStatus::Live,
+            tank_drive: 0.0,
+            tank_peak: 0.0,
         }
     }
 }
@@ -341,6 +349,9 @@ pub struct Engine {
     // Bookkeeping.
     meter: Meter,
     quiet_run: u64,
+    /// Length of silence (input, wet output and tank) after which nothing
+    /// audible can still be inside any buffer: see [`Engine::is_quiet`].
+    quiet_after: u64,
     poison_resets: u32,
 }
 
@@ -518,8 +529,17 @@ impl Engine {
             bypass: Ramp::new(0.0, ((BYPASS_FADE_S * fs) as u32).max(1)),
             meter: Meter::default(),
             quiet_run: 0,
+            quiet_after: 0,
             poison_resets: 0,
         };
+        // Sound can wait in the pre-delay, travel through a tank line, sit in
+        // the grain history or a shifter window, or be between spectral
+        // frames before it shows up in the tank or the output again. Only a
+        // silence longer than all of these together proves that nothing is
+        // left to come out.
+        e.quiet_after =
+            (pre_cap + line_cap + crate::dsp::grains::history_samples(fs) + crate::dsp::pitch::window_samples(fs) + 4 * e.spectral.frame())
+                as u64;
         e.reset();
         Ok(e)
     }
@@ -745,10 +765,11 @@ impl Engine {
         tail_estimate(&self.values, self.fs as f64)
     }
 
-    /// `true` once the output and the tank have been silent for a while and
-    /// Freeze is off: the host may stop calling `process`.
+    /// `true` once the input, the wet output and the tank have been silent
+    /// for longer than every internal buffer is long and Freeze is off:
+    /// nothing can come out any more, so the host may stop calling `process`.
     pub fn is_quiet(&self) -> bool {
-        self.freeze_status() == FreezeStatus::Live && self.quiet_run > (4 * self.spectral.frame()) as u64
+        self.freeze_status() == FreezeStatus::Live && self.quiet_run > self.quiet_after
     }
 
     /// Returns the measurements gathered since the previous call and starts
@@ -1237,8 +1258,11 @@ impl Engine {
         let gr = self.limiter.process(ms * (1.0 / LINES as f32));
         let mut poisoned = false;
         for (line, v) in self.lines.iter_mut().zip(u.iter()) {
-            let w = tank_clip(*v * gr);
+            let drive = *v * gr;
+            let w = tank_clip(drive);
             if w.is_finite() {
+                self.meter.tank_drive = self.meter.tank_drive.max(drive.abs());
+                self.meter.tank_peak = self.meter.tank_peak.max(w.abs());
                 line.ring.write(if w.abs() < 1.0e-20 { 0.0 } else { w });
             } else {
                 line.ring.write(0.0);

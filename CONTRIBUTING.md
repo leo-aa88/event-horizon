@@ -104,8 +104,9 @@ and the validators (`clap-validator`, `pluginval`) described in
 
 Releases are cut by the maintainer with the **Release** workflow (Actions → Release → Run
 workflow, choosing a semver bump) or by pushing a `vX.Y.Z` tag. The workflow only releases a
-commit that passed CI, stamps the version from the tag, builds the Ubuntu and Windows archives,
-unpacks and smoke-tests each one, and publishes them with checksums. It never commits to `main`.
+commit that passed CI, stamps the version, builds the Ubuntu and Windows archives, unpacks and
+smoke-tests each one, and only then publishes them with checksums and creates the tag. It never
+commits to `main`.
 Its "dry run" option builds and tests the archives without tagging or publishing.
 
 ## License

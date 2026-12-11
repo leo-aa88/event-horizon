@@ -37,7 +37,8 @@ actually run on this machine.
 | Validators | DONE for clap-validator 0.4.1 and pluginval 1.0.4 (Linux and Windows); Steinberg SDK `validator` NOT RUN | `docs/verification/hosts-and-validators.md` |
 | rawDAWg journey (EH-12) | PARTIAL: scan, load, state restore, stand-in, remove/reinstall run; interactive and audible steps NOT RUN | `docs/verification/rawdawg.md` |
 | Windows | DONE for what CI and this machine can show: gnu build, all tests run natively on Windows 11; MSVC in CI: all 195 tests (embedding on software OpenGL), release build, package, ABI smoke | `docs/verification/hosts-and-validators.md#windows` |
-| Mutation checks of the major tests | DONE, 26 of 26 killed | `python3 scripts/mutation_check.py`, `docs/verification/mutation.md` |
+| Mutation checks of the major tests | DONE, 41 of 41 killed | `python3 scripts/mutation_check.py`, `docs/verification/mutation.md` |
+| Adversarial review of `c0e754f` and its fixes | DONE: 13 defects and 5 test gaps fixed, 25 regression tests | `docs/verification/review-2026-12-11.md` |
 
 ## Last full local gate run (2026-12-11, Linux)
 
@@ -45,7 +46,7 @@ actually run on this machine.
 |---|---|---|
 | `cargo fmt --all -- --check` | 0 | |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | 0 | |
-| `EH_REQUIRE_DISPLAY=1 LIBGL_ALWAYS_SOFTWARE=1 cargo test --workspace --locked --no-fail-fast` | 0 | 195 passed, 0 failed, 0 ignored; log in `docs/verification/logs/cargo-test-linux.txt` |
+| `EH_REQUIRE_DISPLAY=1 LIBGL_ALWAYS_SOFTWARE=1 cargo test --workspace --locked --no-fail-fast` | 0 | 220 passed, 0 failed, 0 ignored; log in `docs/verification/logs/cargo-test-linux.txt` |
 | `cargo build --workspace --release --locked` | 0 | |
 | `cargo xtask package` then `sha256sum -c SHA256SUMS` in the package | 0 | 5 files OK |
 | `cargo xtask abi-smoke --clap … --vst3 …` on the packaged files | 0 | both formats bit-identical to the engine over 24000 frames |

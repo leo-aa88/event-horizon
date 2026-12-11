@@ -208,6 +208,72 @@ fn protection_is_reported_not_hidden() {
     assert_eq!((m.wet_gain_min, m.loop_gain_min), (1.0, 1.0), "protection engaged on a gentle default patch");
 }
 
+/// Sustained input at the send clamp: a square wave of `amp` for `seconds`,
+/// returning the meter of the second half (the steady state).
+fn drive_hard(e: &mut eh_core::engine::Engine, amp: f32, seconds: f64) -> eh_core::engine::Meter {
+    let blocks = (seconds * FS / 256.0) as usize;
+    let mut k = 0u32;
+    for b in 0..blocks {
+        let mut l: Vec<f32> = (0..256)
+            .map(|_| {
+                k += 1;
+                if (k / 37) % 2 == 0 {
+                    amp
+                } else {
+                    -amp
+                }
+            })
+            .collect();
+        let mut r = l.clone();
+        e.process(&mut l, &mut r);
+        assert!(l.iter().chain(r.iter()).all(|v| v.is_finite() && v.abs() <= 1.0), "output left the safe range");
+        if b == blocks / 2 {
+            let _ = e.take_meter();
+        }
+    }
+    e.take_meter()
+}
+
+/// The loop energy limiter (ADR 0002): input far above full scale into a
+/// 120 s tank is pulled back inside the feedback loop, the reduction is
+/// reported, and what is written into the tank stays below the knee of the
+/// tank bound, so the bound is not what holds the level.
+#[test]
+fn loop_limiter_holds_the_tank_level_and_reports_it() {
+    use eh_core::dsp::safety::TANK_KNEE;
+    let mut e = engine(&linear().with(P::Decay, 120.0).with(P::Size, 0.1));
+    let m = drive_hard(&mut e, 1000.0, 2.0);
+    println!(
+        "EH-07 loop limiter: gain min {:.3} ({:.1} dB), tank drive peak {:.3}",
+        m.loop_gain_min,
+        analysis::db(m.loop_gain_min),
+        m.tank_drive
+    );
+    assert!(m.loop_gain_min < 0.6, "the loop limiter did not engage or did not report: {}", m.loop_gain_min);
+    assert!(m.tank_drive < TANK_KNEE, "the feedback loop was not held by the limiter: tank drive {}", m.tank_drive);
+}
+
+/// The tank bound (ADR 0002): whatever the loop asks to write, nothing
+/// above the ceiling enters a delay line, and excursions above the knee are
+/// compressed exactly as the bound specifies.
+#[test]
+fn tank_bound_limits_every_write_into_the_delay_lines() {
+    use eh_core::dsp::safety::{tank_clip, TANK_CEILING, TANK_KNEE};
+    for mode in [0usize, 6] {
+        let mut e = engine(&maxed(mode));
+        let m = drive_hard(&mut e, 1000.0, 2.0);
+        println!("EH-07 tank bound, mode {mode}: asked to write up to {:.3}, wrote up to {:.3}", m.tank_drive, m.tank_peak);
+        assert!(m.tank_drive > TANK_KNEE, "mode {mode}: this input does not reach the bound ({}), the test proves nothing", m.tank_drive);
+        assert!(m.tank_peak <= TANK_CEILING, "mode {mode}: {} written into the tank", m.tank_peak);
+        assert!(
+            (m.tank_peak - tank_clip(m.tank_drive)).abs() < 1.0e-4,
+            "mode {mode}: wrote {} for a drive of {}",
+            m.tank_peak,
+            m.tank_drive
+        );
+    }
+}
+
 #[test]
 fn bypass_is_exact_dry_after_the_crossfade_and_keeps_the_tail() {
     let input = signals::noise_burst(FSF, 3.0, 3.0, 0.5, 6);
@@ -251,8 +317,9 @@ fn extreme_sample_rates_stay_bounded_under_hostile_use() {
 fn subnormal_input_is_passed_dry_but_never_enters_the_wet_path() {
     let tiny = f32::from_bits(1); // smallest subnormal
     let mut e = engine(&wet());
-    let mut l = vec![tiny; 48_000];
-    let mut r = vec![-tiny; 48_000];
+    // Longer than every internal buffer, so the engine may report quiet.
+    let mut l = vec![tiny; 48_000 * 8];
+    let mut r = vec![-tiny; 48_000 * 8];
     e.process(&mut l, &mut r);
     assert!(l.iter().chain(r.iter()).all(|v| *v == 0.0), "subnormal input leaked into the wet output");
     assert!(e.is_quiet(), "subnormal input kept the tank busy");

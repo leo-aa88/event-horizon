@@ -631,7 +631,7 @@ fn editor_edits_reach_the_engine_and_the_host_as_gestures_without_allocating() {
     let mut buf = EventBuffer::with_capacity(64);
     let (_, heap) = alloc_guard::guarded(|| {
         let mut out = OutputEvents::from_buffer(&mut buf);
-        drain_editor(&core, &mut engine, &mut renotify, &mut out, 0);
+        drain_editor(&core, &mut engine, 0, &mut renotify, &mut out, 0);
     });
     assert_eq!(heap, alloc_guard::HeapUse::NONE, "draining editor edits allocated on the audio thread");
     assert!((engine.values().get(ParamId::Decay) - 0.75).abs() < 1e-12);
@@ -666,7 +666,7 @@ fn editor_edits_reach_the_engine_and_the_host_as_gestures_without_allocating() {
         let mut out_buf = EventBuffer::with_capacity(4096);
         {
             let mut out = OutputEvents::from_buffer(&mut out_buf);
-            drain_editor(&core, &mut engine, &mut renotify, &mut out, 0);
+            drain_editor(&core, &mut engine, 0, &mut renotify, &mut out, 0);
         }
         for e in out_buf.iter() {
             if let Some(CoreEventSpace::ParamValue(v)) = e.as_core_event() {

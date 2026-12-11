@@ -58,10 +58,18 @@ pub fn file_stem(name: &str) -> Option<String> {
         name.trim().chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).take(64).collect();
     let cleaned = cleaned.trim().to_string();
     if cleaned.is_empty() || cleaned.chars().all(|c| c == '_') {
-        None
-    } else {
-        Some(cleaned)
+        return None;
     }
+    // Windows reserves these names for devices, with any extension; a preset
+    // called "NUL" must become a file on every system the folder may travel to.
+    const RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4",
+        "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    if RESERVED.iter().any(|r| r.eq_ignore_ascii_case(&cleaned)) {
+        return Some(format!("{cleaned}_"));
+    }
+    Some(cleaned)
 }
 
 /// Lists preset files in `dir` (name, path), sorted by name.
@@ -170,6 +178,9 @@ mod tests {
         assert_eq!(file_stem("../../etc/passwd").as_deref(), Some("______etc_passwd"));
         assert_eq!(file_stem("   "), None);
         assert_eq!(file_stem("///"), None);
+        assert_eq!(file_stem("NUL").as_deref(), Some("NUL_"));
+        assert_eq!(file_stem("com1").as_deref(), Some("com1_"));
+        assert_eq!(file_stem("Console").as_deref(), Some("Console"));
         assert_eq!(file_stem(&"x".repeat(200)).unwrap().len(), 64);
         let dir = temp_dir("names");
         assert!(matches!(save(&dir, &preset(" "), false), Err(LibraryError::BadName)));

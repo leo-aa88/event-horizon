@@ -185,8 +185,10 @@ impl<'de> Visitor<'de> for JVisitor {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<J, A::Error> {
         let mut out: Vec<(String, J)> = Vec::new();
+        // A set, so the check stays linear for documents with very many keys.
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         while let Some(key) = map.next_key::<String>()? {
-            if out.iter().any(|(k, _)| *k == key) {
+            if !seen.insert(key.clone()) {
                 return Err(de::Error::custom(format!("duplicate key `{key}`")));
             }
             let value = map.next_value::<J>()?;

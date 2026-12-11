@@ -364,7 +364,18 @@ impl Processor {
     ///
     /// # Safety
     /// `changes` must be null or a valid `IParameterChanges`.
-    unsafe fn collect_points(&self, changes: *mut IParameterChanges, frames: usize, points: &mut [Point]) -> usize {
+    ///
+    /// When a block carries more points than `points` holds, the points that
+    /// do not fit lose their position but not their effect: the last value
+    /// of each such parameter is returned in `finals` and applied at the end
+    /// of the block.
+    unsafe fn collect_points(
+        &self,
+        changes: *mut IParameterChanges,
+        frames: usize,
+        points: &mut [Point],
+        finals: &mut [Option<f64>; PARAM_COUNT],
+    ) -> usize {
         // SAFETY: the caller guarantees the pointer is null or valid.
         let Some(changes) = (unsafe { ComRef::from_raw(changes) }) else { return 0 };
         let mut n = 0usize;
@@ -389,14 +400,10 @@ impl Processor {
                     points[n] = point;
                     n += 1;
                 } else {
-                    // Out of room: keep the final value of this parameter by
-                    // replacing its latest stored point, never dropping it.
+                    // Out of room. Points of one parameter arrive in time
+                    // order, so the last one seen here is its final value.
                     overflow = true;
-                    if let Some(last) = points[..n].iter_mut().rev().find(|x| x.id == point.id) {
-                        last.value = value;
-                    } else {
-                        points[n - 1] = Point { key: points[n - 1].key, ..point };
-                    }
+                    finals[id.index()] = Some(value);
                 }
             }
         }
@@ -410,9 +417,22 @@ impl Processor {
 
     fn apply_point(&self, engine: &mut Engine, p: &Point) {
         if let Some(id) = ParamId::from_id(p.id as u32) {
-            if let Some(n) = id.desc().sanitize(p.value) {
-                engine.set_param(id, n);
-                self.params.set_from_host(id, n);
+            self.apply_value(engine, id, p.value);
+        }
+    }
+
+    fn apply_value(&self, engine: &mut Engine, id: ParamId, value: f64) {
+        if let Some(n) = id.desc().sanitize(value) {
+            engine.set_param(id, n);
+            self.params.set_from_host(id, n);
+        }
+    }
+
+    /// Applies the final values of parameters whose points did not all fit.
+    fn apply_finals(&self, engine: &mut Engine, finals: &[Option<f64>; PARAM_COUNT]) {
+        for (id, value) in ParamId::ALL.iter().zip(finals.iter()) {
+            if let Some(value) = value {
+                self.apply_value(engine, *id, *value);
             }
         }
     }
@@ -512,41 +532,73 @@ impl IAudioProcessorTrait for Processor {
             engine.restore(&values);
         }
         let frames = data.numSamples.max(0) as usize;
+        let mut finals: [Option<f64>; PARAM_COUNT] = [None; PARAM_COUNT];
         // SAFETY: `inputParameterChanges` is null or valid during the call.
-        let count = unsafe { self.collect_points(data.inputParameterChanges, frames, &mut audio.points) };
+        let count = unsafe { self.collect_points(data.inputParameterChanges, frames, &mut audio.points, &mut finals) };
         let points = &audio.points[..count];
 
-        // Parameter flush without audio.
-        let have_audio = frames > 0 && data.numInputs >= 1 && data.numOutputs >= 1 && !data.inputs.is_null() && !data.outputs.is_null();
-        if !have_audio {
+        // The two output channels, if the host gave usable ones.
+        let outputs = if frames > 0 && data.numOutputs >= 1 && !data.outputs.is_null() {
+            // SAFETY: the array has at least one element (checked above).
+            let output = unsafe { &*data.outputs };
+            // SAFETY: the 32-bit union member is the active one (sample size checked).
+            let out_ch = unsafe { output.__field0.channelBuffers32 };
+            if output.numChannels == 2 && !out_ch.is_null() {
+                // SAFETY: the array holds `numChannels` (two) channel pointers.
+                let (ol, or) = unsafe { (*out_ch, *out_ch.add(1)) };
+                (!ol.is_null() && !or.is_null() && ol != or).then_some((ol, or))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        // No audio to produce: this call only carries parameter changes.
+        let Some((ol, or)) = outputs else {
             for p in points {
                 self.apply_point(engine, p);
             }
+            self.apply_finals(engine, &finals);
             self.tail.store(tail_to_vst(engine.tail()), Ordering::Release);
             return kResultOk;
-        }
-        // SAFETY: both arrays have at least one element (checked above).
-        let (input, output) = unsafe { (&*data.inputs, &mut *data.outputs) };
-        // SAFETY: the 32-bit union member is the active one (sample size checked).
-        let (in_ch, out_ch) = unsafe { (input.__field0.channelBuffers32, output.__field0.channelBuffers32) };
-        if input.numChannels != 2 || output.numChannels != 2 || in_ch.is_null() || out_ch.is_null() {
-            return kResultOk;
-        }
-        // SAFETY: both arrays hold `numChannels` (two) channel pointers.
-        let (il, ir, ol, or) = unsafe { (*in_ch, *in_ch.add(1), *out_ch, *out_ch.add(1)) };
-        if il.is_null() || ir.is_null() || ol.is_null() || or.is_null() || ol == or {
-            return kResultOk;
-        }
+        };
+        // The two input channels, if any. A host may deliver no input bus or
+        // null channel pointers (an inactive or silent input): that is
+        // silence in, and the tail and the automation still have to be
+        // processed into the output.
+        let inputs = if data.numInputs >= 1 && !data.inputs.is_null() {
+            // SAFETY: the array has at least one element (checked above).
+            let input = unsafe { &*data.inputs };
+            // SAFETY: the 32-bit union member is the active one (sample size checked).
+            let in_ch = unsafe { input.__field0.channelBuffers32 };
+            if input.numChannels == 2 && !in_ch.is_null() {
+                // SAFETY: the array holds `numChannels` (two) channel pointers.
+                let (il, ir) = unsafe { (*in_ch, *in_ch.add(1)) };
+                (!il.is_null() && !ir.is_null()).then_some((il, ir))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         // Copy input to output unless the host processes in place, then work
         // on the output buffers only.
         // SAFETY: each channel pointer addresses `numSamples` samples; `copy`
         // allows overlap; the two output channels are distinct buffers.
         let (left, right) = unsafe {
-            if il != ol {
-                std::ptr::copy(il, ol, frames);
-            }
-            if ir != or {
-                std::ptr::copy(ir, or, frames);
+            match inputs {
+                Some((il, ir)) => {
+                    if il != ol {
+                        std::ptr::copy(il, ol, frames);
+                    }
+                    if ir != or {
+                        std::ptr::copy(ir, or, frames);
+                    }
+                }
+                None => {
+                    std::ptr::write_bytes(ol, 0, frames);
+                    std::ptr::write_bytes(or, 0, frames);
+                }
             }
             (std::slice::from_raw_parts_mut(ol, frames), std::slice::from_raw_parts_mut(or, frames))
         };
@@ -563,10 +615,12 @@ impl IAudioProcessorTrait for Processor {
         if cursor < frames {
             engine.process(&mut left[cursor..frames], &mut right[cursor..frames]);
         }
+        self.apply_finals(engine, &finals);
 
         self.link.meter.publish(&engine.take_meter());
         self.tail.store(tail_to_vst(engine.tail()), Ordering::Release);
-        output.silenceFlags = if engine.is_quiet() { 0b11 } else { 0 };
+        // SAFETY: `outputs` was checked non-null with at least one element.
+        unsafe { (*data.outputs).silenceFlags = if engine.is_quiet() { 0b11 } else { 0 } };
         kResultOk
     }
 
@@ -690,12 +744,12 @@ impl ControllerShared {
         }
     }
 
+    /// Queues an editor edit for the host. Never calls the host: the editor
+    /// holds its model lock while it reports edits, and a host may call
+    /// straight back into the controller (`getState`, `setState`) from its
+    /// handler. Delivery happens in [`drain_edits`](Self::drain_edits).
     fn submit(&self, e: EditEvent) {
-        if self.deferred.load(Ordering::Acquire) {
-            lock(&self.edits).push_back(e);
-        } else {
-            self.send(e);
-        }
+        lock(&self.edits).push_back(e);
     }
 }
 
@@ -706,20 +760,26 @@ impl HostPort for Port {
         self.0.params.get(id)
     }
     fn begin(&self, id: ParamId) {
-        self.0.submit(EditEvent { kind: EditKind::Begin, id, value: 0.0 });
+        self.0.submit(EditEvent { kind: EditKind::Begin, id, value: 0.0, epoch: 0 });
     }
     fn set(&self, id: ParamId, normalized: f64) {
         self.0.params.set_from_editor(id, normalized);
-        self.0.submit(EditEvent { kind: EditKind::Value, id, value: normalized });
+        self.0.submit(EditEvent { kind: EditKind::Value, id, value: normalized, epoch: 0 });
     }
     fn end(&self, id: ParamId) {
-        self.0.submit(EditEvent { kind: EditKind::End, id, value: 0.0 });
+        self.0.submit(EditEvent { kind: EditKind::End, id, value: 0.0, epoch: 0 });
     }
     fn meter(&self) -> Option<(Meter, u32)> {
         lock(&self.0.link).as_ref().map(|l| l.meter.take())
     }
     fn state_changed(&self) {
         self.0.dirty.store(true, Ordering::Release);
+    }
+    fn frame_done(&self) {
+        // With a run-loop timer the UI thread delivers the queued edits.
+        // Without one (Windows, where this is the UI thread; a Linux host
+        // without `IRunLoop`) they are delivered here, after the editor has
+        // released its locks.
         if !self.0.deferred.load(Ordering::Acquire) {
             self.0.drain_edits();
         }

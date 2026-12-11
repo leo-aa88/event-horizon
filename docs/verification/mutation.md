@@ -32,5 +32,20 @@ and restores the file. KILLED means the test failed, as it must.
 | `vst3-event-offsets` | VST3 automation points are all applied at the start of the block (EH-13) | `-p event-horizon-vst3 --test eh13_vst3_abi audio_and_sample_accurate` | KILLED (test failed as required) |
 | `vst3-factory` | VST3 factory reports one class (EH-13) | `-p event-horizon-vst3 --test eh13_vst3_abi factory_exposes` | KILLED (test failed as required) |
 | `vst3-controller-state` | controller state overrides the component's parameter values (EH-13) | `-p event-horizon-vst3 --test eh13_vst3_abi component_and_controller_state` | KILLED (test failed as required) |
+| `loop-limiter` | loop energy limiter never reduces (EH-07) | `-p event-horizon-core --test eh07_safety loop_limiter_holds` | KILLED (test failed as required) |
+| `loop-limiter-unapplied` | loop limiter gain is reported but not applied to the tank (EH-07) | `-p event-horizon-core --test eh07_safety loop_limiter_holds` | KILLED (test failed as required) |
+| `tank-bound` | tank writes are not bounded (EH-07) | `-p event-horizon-core --test eh07_safety tank_bound_limits` | KILLED (test failed as required) |
+| `quiet-horizon` | quiet is reported after four spectral frames of silence (review 1) | `-p event-horizon-core --test review_regressions quiet_is_not_reported` | KILLED (test failed as required) |
+| `gesture-orphaned` | a host restore drops an open gesture without ending it at the host (review 7) | `-p event-horizon-core --test review_regressions host_restore_during_a_gesture` | KILLED (test failed as required) |
+| `preset-name-limit` | a preset is written with a name longer than the reader accepts (review 9) | `-p event-horizon-core --test review_regressions a_preset_with_a_long_name` | KILLED (test failed as required) |
+| `morph-nan` | a non-finite pad position is stored (review 12) | `-p event-horizon-core --test review_regressions a_nonfinite_morph_position` | KILLED (test failed as required) |
+| `clap-stale-edit` | an editor edit older than a state restore is applied on top of it (review 2) | `-p event-horizon-clap --test review_regressions a_queued_editor_edit` | KILLED (test failed as required) |
+| `clap-flush-asleep` | no flush request while active but not processing (review 4) | `-p event-horizon-clap --test review_regressions an_editor_edit_while_asleep` | KILLED (test failed as required) |
+| `clap-writeback` | an applied editor value is not written back to the reported values (review 8) | `-p event-horizon-clap --test review_regressions editor_and_host_writes` | KILLED (test failed as required) |
+| `clap-renotify` | a value the host's full queue refused is never reported again (review 14) | `-p event-horizon-clap --test review_regressions a_value_the_hosts_full_queue` | KILLED (test failed as required) |
+| `vst3-overflow-finals` | automation points beyond the buffer lose their final value (review 3) | `-p event-horizon-vst3 --test review_regressions automation_overflow` | KILLED (test failed as required) |
+| `vst3-silent-input` | a missing input bus leaves the output buffer untouched (review 6) | `-p event-horizon-vst3 --test review_regressions a_missing_input_bus` | KILLED (test failed as required) |
+| `vst3-sync-handler` | the host handler is called while the editor holds its model lock (review 5) | `-p event-horizon-vst3 --test review_regressions a_host_that_reenters` | KILLED (test failed as required) |
+| `editor-close-gesture` | closing the editor mid-drag leaves the gesture open at the host (review 7) | `-p event-horizon-editor --test review_regressions closing_the_editor` | KILLED (test failed as required) |
 
-26 of 26 mutations killed.
+41 of 41 mutations killed.

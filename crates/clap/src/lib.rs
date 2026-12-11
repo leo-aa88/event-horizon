@@ -38,7 +38,7 @@ use clack_plugin::utils::Cookie;
 use eh_core::edit::EditModel;
 use eh_core::engine::{Engine, Meter, PrepareSpec, Tail};
 use eh_core::params::{Group, Kind, ParamId, DESCRIPTORS, PARAM_COUNT};
-use eh_core::rt::{EditEvent, EditKind, EditQueue, RestoreMailbox, SharedMeter, SharedParams};
+use eh_core::rt::{edit_epoch, EditEvent, EditKind, EditQueue, RestoreMailbox, SharedMeter, SharedParams, EDIT_EPOCHS};
 use eh_core::state::{PluginState as EhState, MAX_STATE_BYTES};
 use eh_editor::{EditorWindow, HostHooks, HostPort, ParentWindow};
 use std::cell::{Cell, RefCell};
@@ -47,6 +47,7 @@ use std::ffi::CStr;
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::ptr::NonNull;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -79,6 +80,13 @@ pub struct Core {
     /// Counts audio-thread blocks, so tests and the editor can see that
     /// processing is really happening.
     blocks: AtomicU32,
+    /// Number of state restores so far. Every editor edit is tagged with the
+    /// generation it was made in, so an edit that predates a restore is not
+    /// applied on top of the restored state.
+    restores: AtomicU32,
+    /// `blocks` as seen by the previous `enqueue`: two edits with no audio
+    /// block in between mean the host is not processing.
+    enqueue_blocks: AtomicU32,
 }
 
 impl Core {
@@ -107,6 +115,8 @@ impl Core {
             window_wants_main_thread: AtomicBool::new(false),
             active: AtomicBool::new(false),
             blocks: AtomicU32::new(0),
+            restores: AtomicU32::new(0),
+            enqueue_blocks: AtomicU32::new(u32::MAX),
         }
     }
 
@@ -143,10 +153,20 @@ impl Core {
             backlog.push_back(event);
         }
         drop(backlog);
-        // If audio is not running the host has to be asked to flush.
-        if !self.active.load(Ordering::Relaxed) {
+        // If audio is not running the host has to be asked to flush: when the
+        // plugin is inactive, and also when it is active but the host is not
+        // calling `process` (after our own Sleep, or with the transport
+        // stopped), which shows as two edits with no audio block in between.
+        let blocks = self.blocks.load(Ordering::Relaxed);
+        let stalled = self.enqueue_blocks.swap(blocks, Ordering::Relaxed) == blocks;
+        if stalled || !self.active.load(Ordering::Relaxed) {
             self.wake_main_thread();
         }
+    }
+
+    /// The generation tag for edits made now.
+    fn epoch(&self) -> u8 {
+        edit_epoch(self.restores.load(Ordering::Acquire))
     }
 
     /// Moves backlog entries into the queue as room appears.
@@ -179,17 +199,19 @@ impl HostPort for Port {
         self.0.params.get(id)
     }
     fn begin(&self, id: ParamId) {
-        self.0.enqueue(EditEvent { kind: EditKind::Begin, id, value: 0.0 });
+        self.0.enqueue(EditEvent { kind: EditKind::Begin, id, value: 0.0, epoch: self.0.epoch() });
     }
     fn set(&self, id: ParamId, normalized: f64) {
         // Visible to `get_value` and state saving at once, even if the host
         // is not processing; the queue carries it to the engine and to the
-        // host as an output event.
+        // host as an output event. The generation is read after the store:
+        // a restore that lands in between then wins in both places (see
+        // `drain_editor`, which writes the value back when it applies it).
         self.0.params.set_from_editor(id, normalized);
-        self.0.enqueue(EditEvent { kind: EditKind::Value, id, value: normalized });
+        self.0.enqueue(EditEvent { kind: EditKind::Value, id, value: normalized, epoch: self.0.epoch() });
     }
     fn end(&self, id: ParamId) {
-        self.0.enqueue(EditEvent { kind: EditKind::End, id, value: 0.0 });
+        self.0.enqueue(EditEvent { kind: EditKind::End, id, value: 0.0, epoch: self.0.epoch() });
     }
     fn meter(&self) -> Option<(Meter, u32)> {
         Some(self.0.meter.take())
@@ -236,7 +258,7 @@ impl DefaultPluginFactory for EventHorizon {
     }
 
     fn new_main_thread<'a>(host: HostMainThreadHandle<'a>, shared: &'a Shared<'a>) -> Result<MainThread<'a>, PluginError> {
-        Ok(MainThread { shared, host, gui: RefCell::new(Gui::default()), timer: Cell::new(None) })
+        Ok(MainThread { shared, host, gui: RefCell::new(Gui::default()), timer: Cell::new(None), service_blocks: Cell::new(u32::MAX) })
     }
 }
 
@@ -258,6 +280,8 @@ pub struct Processor<'a> {
     shared: &'a Shared<'a>,
     host: HostAudioProcessorHandle<'a>,
     restore_seen: u32,
+    /// Restore generation of the state the engine holds.
+    epoch: u8,
     /// Parameters whose value still has to be reported to the host because
     /// its output queue was full.
     renotify: [bool; PARAM_COUNT],
@@ -275,15 +299,16 @@ fn param_of(id: Option<ClapId>) -> Option<ParamId> {
 impl Processor<'_> {
     /// Applies a restored state posted by the main thread, if any.
     fn take_restore(&mut self) {
-        if let Some(values) = self.shared.core.mailbox.take(&mut self.restore_seen) {
+        if let Some((values, restores)) = self.shared.core.mailbox.take_tagged(&mut self.restore_seen) {
             self.engine.restore(&values);
+            self.epoch = edit_epoch(restores);
         }
     }
 
     /// Delivers editor edits to the engine and reports them to the host as
     /// output events at `time`.
     fn drain_editor(&mut self, out: &mut OutputEvents, time: u32) {
-        drain_editor(&self.shared.core, &mut self.engine, &mut self.renotify, out, time);
+        drain_editor(&self.shared.core, &mut self.engine, self.epoch, &mut self.renotify, out, time);
     }
 
     /// Applies one host event. Returns nothing: unknown IDs and non-finite
@@ -313,12 +338,43 @@ impl Processor<'_> {
     }
 }
 
+/// Where an edit made in generation `event` stands relative to the engine's
+/// generation `engine` (both wrap at [`EDIT_EPOCHS`]).
+#[derive(PartialEq, Eq)]
+enum Age {
+    /// Made on the state the engine holds.
+    Current,
+    /// Made before the restore the engine holds: superseded.
+    Stale,
+    /// Made after a restore the audio thread has not taken yet: it has to
+    /// wait for that restore.
+    Ahead,
+}
+
+fn age(event: u8, engine: u8) -> Age {
+    match (event as u32 + EDIT_EPOCHS - engine as u32) % EDIT_EPOCHS {
+        0 => Age::Current,
+        d if d < EDIT_EPOCHS / 2 => Age::Ahead,
+        _ => Age::Stale,
+    }
+}
+
 /// Moves editor edits from the lock-free queue into the engine and reports
 /// each one to the host as a standard output event (gesture begin, value,
-/// gesture end) at `time`. Audio-thread safe: no allocation, no locks.
+/// gesture end) at `time`. `epoch` is the restore generation of the state
+/// the engine holds: values edited before that restore are dropped (the
+/// restored state is newer), values edited after a restore that has not
+/// arrived yet stay queued until it has. Gesture begin/end always reach the
+/// host, so no gesture stays open there. Audio-thread safe: no allocation,
+/// no locks.
 #[doc(hidden)]
-pub fn drain_editor(core: &Core, engine: &mut Engine, renotify: &mut [bool; PARAM_COUNT], out: &mut OutputEvents, time: u32) {
-    while let Some(e) = core.queue.pop() {
+pub fn drain_editor(core: &Core, engine: &mut Engine, epoch: u8, renotify: &mut [bool; PARAM_COUNT], out: &mut OutputEvents, time: u32) {
+    while let Some(e) = core.queue.peek() {
+        let age = age(e.epoch, epoch);
+        if age == Age::Ahead {
+            break;
+        }
+        let _ = core.queue.pop();
         match e.kind {
             EditKind::Begin => {
                 let _ = out.try_push(ParamGestureBeginEvent::new(time, clap_id(e.id)));
@@ -326,8 +382,12 @@ pub fn drain_editor(core: &Core, engine: &mut Engine, renotify: &mut [bool; PARA
             EditKind::End => {
                 let _ = out.try_push(ParamGestureEndEvent::new(time, clap_id(e.id)));
             }
+            EditKind::Value if age == Age::Stale => {}
             EditKind::Value => {
                 engine.set_param(e.id, e.value);
+                // What the host reads back and what a saved state holds is
+                // what the engine plays, whatever else wrote in between.
+                core.params.set_from_editor(e.id, e.value);
                 let plain = e.id.desc().to_plain(e.value);
                 let ev = ParamValueEvent::new(time, clap_id(e.id), Pckn::match_all(), plain);
                 if out.try_push(ev).is_err() {
@@ -368,9 +428,12 @@ impl<'a> PluginAudioProcessor<'a, Shared<'a>, MainThread<'a>> for Processor<'a> 
         // Anything posted before activation is already in `values`.
         let mut restore_seen = 0;
         let _ = shared.core.mailbox.take(&mut restore_seen);
+        // Activation and state loading both happen on the main thread, so
+        // this is exactly the generation of `values`.
+        let epoch = shared.core.epoch();
         shared.core.active.store(true, Ordering::Release);
         let tail_infinite = engine.tail() == Tail::Infinite;
-        Ok(Processor { engine, shared, host, restore_seen, renotify: [false; PARAM_COUNT], tail_infinite })
+        Ok(Processor { engine, shared, host, restore_seen, epoch, renotify: [false; PARAM_COUNT], tail_infinite })
     }
 
     fn deactivate(self, _main_thread: &MainThread<'a>) {
@@ -462,7 +525,7 @@ struct Gui {
     scale: f64,
     /// Physical size requested by the host or the default.
     size: Option<(u32, u32)>,
-    window: Option<EditorWindow>,
+    window: Option<Rc<EditorWindow>>,
 }
 
 impl Gui {
@@ -492,6 +555,8 @@ pub struct MainThread<'a> {
     host: HostMainThreadHandle<'a>,
     gui: RefCell<Gui>,
     timer: Cell<Option<TimerId>>,
+    /// `Core::blocks` at the previous `service`.
+    service_blocks: Cell<u32>,
 }
 
 impl MainThread<'_> {
@@ -500,10 +565,11 @@ impl MainThread<'_> {
     fn service(&self) {
         let core = &self.shared.core;
         if core.window_wants_main_thread.swap(false, Ordering::AcqRel) {
-            if let Ok(gui) = self.gui.try_borrow() {
-                if let Some(w) = &gui.window {
-                    w.host_main_thread_callback();
-                }
+            // No borrow is held across the call: the window may ask the host
+            // for a resize, and a host may answer that synchronously.
+            let window = self.gui.try_borrow().ok().and_then(|gui| gui.window.clone());
+            if let Some(w) = window {
+                w.host_main_thread_callback();
             }
         }
         if core.dirty.swap(false, Ordering::AcqRel) {
@@ -512,7 +578,13 @@ impl MainThread<'_> {
             }
         }
         core.pump_backlog();
-        if core.has_pending_edits() && !core.active.load(Ordering::Acquire) {
+        // Edits are waiting and no audio block ran since the last service:
+        // the host is not processing (inactive, asleep or stopped), so it
+        // has to be asked to flush. While it is processing, `process`
+        // delivers them and nothing is requested.
+        let blocks = core.blocks.load(Ordering::Relaxed);
+        let stalled = self.service_blocks.replace(blocks) == blocks;
+        if core.has_pending_edits() && (stalled || !core.active.load(Ordering::Acquire)) {
             if let Some(ext) = self.host.get_extension::<HostParams>() {
                 ext.request_flush(&self.shared.host);
             }
@@ -520,10 +592,9 @@ impl MainThread<'_> {
     }
 
     fn close_window(&self) {
+        // Dropping the last reference closes the window.
         let window = self.gui.borrow_mut().window.take();
-        if let Some(w) = window {
-            w.close();
-        }
+        drop(window);
     }
 
     fn stop_timer(&self) {
@@ -650,11 +721,15 @@ impl PluginMainThreadParams for MainThread<'_> {
     fn flush(&self, input: &InputEvents, output: &mut OutputEvents) {
         let core = &self.shared.core;
         core.pump_backlog();
+        // Main thread, like state loading: the current generation is exact.
+        let epoch = core.epoch();
         while let Some(e) = core.queue.pop() {
             let id = clap_id(e.id);
             let _ = match e.kind {
                 EditKind::Begin => output.try_push(ParamGestureBeginEvent::new(0, id)),
                 EditKind::End => output.try_push(ParamGestureEndEvent::new(0, id)),
+                // An edit that predates a state restore is superseded by it.
+                EditKind::Value if e.epoch != epoch => Ok(()),
                 EditKind::Value => output.try_push(ParamValueEvent::new(0, id, Pckn::match_all(), e.id.desc().to_plain(e.value))),
             };
         }
@@ -689,9 +764,12 @@ impl PluginStateImpl for MainThread<'_> {
         let state = EhState::from_bytes(&bytes)?;
         let core = &self.shared.core;
         let _writer = core.mailbox_writer.lock().unwrap_or_else(|p| p.into_inner());
+        // A new generation first: every editor edit made before this point
+        // is older than the state being restored and must not land on it.
+        let restores = core.restores.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
         core.model.lock().unwrap_or_else(|p| p.into_inner()).host_restored(state.clone());
         core.params.set_all_from_host(&state.params);
-        core.mailbox.post(&state.params);
+        core.mailbox.post_tagged(&state.params, restores);
         drop(_writer);
         // Parameter values changed without the host asking for it: CLAP
         // requires the plugin to tell the host to re-read them.
@@ -851,7 +929,7 @@ impl PluginGuiImpl for MainThread<'_> {
         let fallback = (gui.scale > 0.0).then_some(gui.scale);
         let window = EditorWindow::open(parent, size, false, fallback, Arc::new(Port(core.clone())), core.model.clone(), hooks)
             .map_err(|e| PluginError::Error(format!("could not create the editor window: {e}").into()))?;
-        gui.window = Some(window);
+        gui.window = Some(Rc::new(window));
         Ok(())
     }
 

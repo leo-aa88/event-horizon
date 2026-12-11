@@ -102,10 +102,20 @@ struct App {
     ui: EditorUi,
     port: Arc<dyn HostPort>,
     model: Arc<Mutex<EditModel>>,
-    /// Libraries that were loaded before this window was created (Linux).
+    /// Libraries that were loaded before the step whose loads are pinned
+    /// next (Linux): first the creation of the window and its GL context,
+    /// then each of the first frames.
     #[cfg(target_os = "linux")]
     loaded_before: Vec<std::ffi::CString>,
     frames: u32,
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        // The editor is going away, possibly in the middle of a drag: the
+        // host must not be left with an open gesture.
+        crate::editor_closing(self.port.as_ref(), &self.model);
+    }
 }
 
 impl egui_baseview::App for App {
@@ -117,13 +127,20 @@ impl egui_baseview::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut egui_baseview::Frame) {
-        // Drivers may load more on the first draws.
+        // Drivers may load more while the first frames are painted. Each of
+        // those frames is bracketed on its own, so a library the host loads
+        // while the editor merely exists (hidden, or between frames later
+        // on) is not caught up in the pinning.
         #[cfg(target_os = "linux")]
-        if self.frames < 3 {
-            pin::pin_new(&self.loaded_before);
+        if self.frames < 4 {
+            if self.frames > 0 {
+                pin::pin_new(&self.loaded_before);
+            }
+            self.loaded_before = pin::loaded();
         }
         self.frames = self.frames.saturating_add(1);
         self.ui.draw(ui, self.port.as_ref(), &self.model);
+        self.port.frame_done();
         // Meters and host-driven read-outs keep moving without input.
         ui.ctx().request_repaint_after(Duration::from_millis(33));
     }

@@ -12,7 +12,7 @@ not; command given), **BLOCKED** (cannot be run: reason given). Nothing below is
 |---|---|---|
 | `cargo fmt --all -- --check` | PASS | exit 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | exit 0 |
-| `cargo test --workspace --locked` (Linux) | PASS, 195 tests, 0 failed | [logs/cargo-test-linux.txt](logs/cargo-test-linux.txt) (run with `EH_REQUIRE_DISPLAY=1 LIBGL_ALWAYS_SOFTWARE=1`) |
+| `cargo test --workspace --locked` (Linux) | PASS, 220 tests, 0 failed | [logs/cargo-test-linux.txt](logs/cargo-test-linux.txt) (run with `EH_REQUIRE_DISPLAY=1 LIBGL_ALWAYS_SOFTWARE=1`) |
 | `cargo build --workspace --release --locked` (Linux) | PASS | exit 0 |
 | Test suite executed natively on Windows 11 | PASS (cross-built `x86_64-pc-windows-gnu`, run through WSL interop) | [hosts-and-validators.md](hosts-and-validators.md#windows) |
 | GitHub Actions, Ubuntu 22.04 | PASS: format, clippy, all 195 tests under Xvfb, release build, package, ABI smoke, checksums | [hosts-and-validators.md](hosts-and-validators.md#github-actions) |
@@ -28,7 +28,8 @@ not; command given), **BLOCKED** (cannot be run: reason given). Nothing below is
 | EH-14 real audio device xruns | BLOCKED | no sound card in WSL (only the ALSA `null` device) |
 | EH-15 listening renders | PASS (generated, all finite) | [listening-manifest.md](listening-manifest.md) |
 | EH-15 manual listening on Windows and Ubuntu | NOT RUN | needs a person and loudspeakers; see the manifest |
-| Mutation checks | PASS, 26 of 26 killed | [mutation.md](mutation.md) |
+| Mutation checks | PASS, 41 of 41 killed | [mutation.md](mutation.md) |
+| Adversarial review (2026-12-11) | 13 defects and 5 test gaps found, all fixed with regression tests; one gap left as is (embedding tests are silent without a display on local runs) | [review-2026-12-11.md](review-2026-12-11.md) |
 | Licence audit | PASS | `cargo deny check licenses sources` → `licenses ok, sources ok` |
 | Packaging + checksums + ABI smoke on packaged files | PASS (Linux; Windows gnu build) | [hosts-and-validators.md](hosts-and-validators.md#packaging) |
 

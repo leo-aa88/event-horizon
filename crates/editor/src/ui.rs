@@ -154,6 +154,9 @@ impl EditorUi {
             Err(poisoned) => poisoned.into_inner(),
         };
         let model = &mut *guard;
+        // A host restore that interrupted a drag left the host waiting for
+        // the end of that gesture: send it before anything else.
+        model.settle_gestures(&mut PortSink(port));
         self.sync_from_host(port, model);
         let telemetry = self.poll_meter(port).is_some();
 
@@ -521,8 +524,14 @@ impl EditorUi {
         };
         ui.horizontal(|ui| {
             let label = ui.label("Save as");
-            let edit =
-                ui.add(egui::TextEdit::singleline(&mut self.save_name).desired_width(160.0).hint_text("preset name")).labelled_by(label.id);
+            let edit = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.save_name)
+                        .char_limit(eh_core::state::MAX_NAME_CHARS)
+                        .desired_width(160.0)
+                        .hint_text("preset name"),
+                )
+                .labelled_by(label.id);
             if edit.changed() {
                 self.confirm_overwrite = false;
             }

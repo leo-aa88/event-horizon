@@ -46,11 +46,16 @@ pub struct PitchShifter {
     start_phase: f64,
 }
 
+/// Number of samples of input a shifter voice keeps at `sample_rate`.
+pub fn window_samples(sample_rate: f32) -> usize {
+    (MAX_WINDOW_S * sample_rate) as usize + 16
+}
+
 impl PitchShifter {
     /// Allocates for the longest window at `sample_rate`. `phase` staggers
     /// voices so their window seams do not coincide.
     pub fn new(sample_rate: f32, phase: f64) -> Self {
-        let cap = (MAX_WINDOW_S * sample_rate) as usize + 16;
+        let cap = window_samples(sample_rate);
         let start_phase = phase.rem_euclid(1.0);
         PitchShifter { ring: Ring::new(cap), lp: [Svf::default(); 2], phase: start_phase, start_phase }
     }

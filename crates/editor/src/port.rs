@@ -31,6 +31,12 @@ pub trait HostPort: Send + Sync {
     /// Non-parameter state changed (locks, corners, mutation settings): the
     /// host should consider the session modified.
     fn state_changed(&self);
+    /// The editor finished a frame and holds no lock any more. An adapter
+    /// that has to call the host from the editor's thread does it here, never
+    /// from inside `begin`/`set`/`end`/`state_changed`: those are called
+    /// while the edit model is locked, and a host may call straight back
+    /// into the plugin from its own callback.
+    fn frame_done(&self) {}
 }
 
 /// Adapts a [`HostPort`] to the edit model's sink.

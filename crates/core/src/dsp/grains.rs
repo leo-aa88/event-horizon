@@ -32,6 +32,12 @@ pub const MAX_SPEED: f32 = 4.0;
 /// History length in seconds: look-back plus the longest reverse traverse.
 const HISTORY_S: f32 = MAX_LOOKBACK_S + MAX_GRAIN_S * (1.0 + MAX_SPEED);
 
+/// Number of samples of tank history a cloud keeps at `sample_rate`: sound
+/// written this long ago can still be replayed by a grain.
+pub fn history_samples(sample_rate: f32) -> usize {
+    (HISTORY_S * sample_rate) as usize + 16
+}
+
 /// Control-rate description of the cloud.
 #[derive(Clone, Copy, Debug)]
 pub struct GrainCtl {
@@ -122,7 +128,7 @@ pub struct GrainCloud {
 
 impl GrainCloud {
     pub fn new(sample_rate: f32, seed: u64) -> Self {
-        let cap = (HISTORY_S * sample_rate) as usize + 16;
+        let cap = history_samples(sample_rate);
         GrainCloud {
             hist: [Ring::new(cap), Ring::new(cap)],
             grains: [Grain::default(); MAX_GRAINS],

@@ -26,3 +26,5 @@ rustc-ice-*.txt
 # Event Horizon build outputs
 /dist/
 /artifacts/
+# Isolated copies made by coding agents
+/.claude/worktrees/

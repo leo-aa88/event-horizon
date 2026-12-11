@@ -67,7 +67,7 @@ Code (Cargo workspace, toolchain pinned in `rust-toolchain.toml`, every dependen
 | `crates/vst3` | The VST3 adapter (processor, controller, view). `tests/eh13_vst3_abi.rs`, `tests/eh13_vst3_gui.rs`. |
 | `test-support/` | A counting allocator (`alloc_guard.rs`) and a native test host window (`host_window.rs`), included by tests with `#[path]`. |
 | `xtask` | `render`, `listen`, `bench`, `soak`, `package`, `install`, `abi-smoke` |
-| `scripts/mutation_check.py` | Breaks the engine in 26 ways and checks that the tests notice |
+| `scripts/mutation_check.py` | Breaks the code in 41 ways, one at a time, and checks that the tests notice |
 
 ## How to work
 
@@ -200,6 +200,15 @@ artifacts/listening`, `cargo deny check licenses sources`, and the validators
 
 ## Known pitfalls
 
+- **`HostPort` implementations only queue.** The editor calls `begin/set/end/state_changed` while it holds its
+  model lock; an adapter that called the host from there deadlocked a host that calls straight back
+  (`getState` from `endEdit`). Host calls made from the editor's thread belong in `HostPort::frame_done`.
+- **"Quiet" is a promise.** `Engine::is_quiet` (CLAP `SLEEP`, VST3 silence flags) lets a host stop calling
+  `process`. A new buffer that can hold sound after the input stops has to be added to `quiet_after`.
+- **Editor edits and state restores race.** CLAP edits carry the restore generation they were made in
+  (`EditEvent::epoch`); keep that in mind when touching `drain_editor`, `load` or the edit queue.
+- **Review record.** `docs/verification/review-2026-12-11.md` lists what an adversarial review found; its
+  reproductions are the `review_regressions` tests.
 - **Stale plugin binaries in tests.** The ABI and embedding tests load the library that sits
   next to the test executable (`target/<profile>/deps/`). `target/<profile>/` itself is only
   refreshed by `cargo build` and may be stale.
