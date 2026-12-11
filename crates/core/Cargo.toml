@@ -1,0 +1,24 @@
+[package]
+name = "event-horizon-core"
+description = "Event Horizon audio engine, parameter schema, state and edit model (no host or UI dependencies)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "eh_core"
+
+[dependencies]
+realfft.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
+
+[lints]
+workspace = true
