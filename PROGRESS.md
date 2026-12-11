@@ -31,12 +31,12 @@ actually run on this machine.
 | CLAP adapter | DONE | `eh13_clap_abi` (12, real `clap_entry` through `dlopen`), `eh13_clap_gui` (X11 and Win32 parent) |
 | VST3 adapter | DONE | `eh13_vst3_abi` (11, real `GetPluginFactory`), `eh13_vst3_gui` (X11 and Win32 parent) |
 | Tools: render, listen, bench, soak, package, install, abi-smoke | DONE | `cargo xtask <cmd>`; outputs in `docs/verification/` |
-| CI workflow (Ubuntu 22.04 + Windows 2022) | DONE; both jobs green on `main` (`b6b1e56`); the Windows embedding tests run on Mesa's software OpenGL | `docs/verification/hosts-and-validators.md#github-actions` |
-| Release workflow, Dependabot, issue and PR templates, contributor and agent docs | DONE (release steps run locally on Linux; no release published) | `.github/`, `CONTRIBUTING.md`, `AGENTS.md` |
+| CI workflow (Ubuntu 22.04 + Windows 2022) | DONE; both jobs green on `main` (`e1d5cfb`: 220 tests on Ubuntu, 219 on Windows); the Windows embedding tests run on Mesa's software OpenGL | `docs/verification/hosts-and-validators.md#github-actions` |
+| Release workflow, Dependabot, issue and PR templates, contributor and agent docs | DONE (release dry run green on both platforms; the publish step has never run; no release published) | `.github/`, `CONTRIBUTING.md`, `AGENTS.md` |
 | ADRs, README, user guide, verification docs | DONE | `docs/` |
 | Validators | DONE for clap-validator 0.4.1 and pluginval 1.0.4 (Linux and Windows); Steinberg SDK `validator` NOT RUN | `docs/verification/hosts-and-validators.md` |
 | rawDAWg journey (EH-12) | PARTIAL: scan, load, state restore, stand-in, remove/reinstall run; interactive and audible steps NOT RUN | `docs/verification/rawdawg.md` |
-| Windows | DONE for what CI and this machine can show: gnu build, all tests run natively on Windows 11; MSVC in CI: all 195 tests (embedding on software OpenGL), release build, package, ABI smoke | `docs/verification/hosts-and-validators.md#windows` |
+| Windows | DONE for what CI and this machine can show: gnu build, all tests run natively on Windows 11; MSVC in CI: all 219 Windows tests (embedding on software OpenGL), release build, package, ABI smoke | `docs/verification/hosts-and-validators.md#windows` |
 | Mutation checks of the major tests | DONE, 41 of 41 killed | `python3 scripts/mutation_check.py`, `docs/verification/mutation.md` |
 | Adversarial review of `c0e754f` and its fixes | DONE: 13 defects and 5 test gaps fixed, 25 regression tests | `docs/verification/review-2026-12-11.md` |
 

@@ -42,16 +42,17 @@ The MSVC build is covered by CI (next section).
 
 ## GitHub Actions <a id="github-actions"></a>
 
-Workflow `.github/workflows/ci.yml`, [run 48721431204](https://github.com/leo-aa88/event-horizon/actions/runs/48721431204) on `main`, commit `b6b1e56` (2026-12-11): **both
-jobs green**.
+Workflow `.github/workflows/ci.yml`, [run 48746873366](https://github.com/leo-aa88/event-horizon/actions/runs/48746873366) on `main`, commit `e1d5cfb` (2026-12-11, after the
+review fixes and the `windows-sys` 0.101.0 update): **both jobs green**. The first fully green run was
+[48721431204](https://github.com/leo-aa88/event-horizon/actions/runs/48721431204) on `b6b1e56`.
 
 | Job | Step | Result |
 |---|---|---|
 | Ubuntu x86_64 (`ubuntu-22.04`) | format, clippy | success |
-| | `xvfb-run -a cargo test --workspace --locked --no-fail-fast` with `EH_REQUIRE_DISPLAY=1` (all 195 tests, both X11 embedding tests included) | success |
+| | `xvfb-run -a cargo test --workspace --locked --no-fail-fast` with `EH_REQUIRE_DISPLAY=1` (all 220 tests, both X11 embedding tests and the review regression tests included) | success |
 | | release build, package, ABI smoke test of the packaged files, `sha256sum -c` | success |
 | Windows x64 (`windows-2022`, MSVC toolchain) | format, clippy | success |
-| | all tests except the two embedding tests (193: core 83, EH-01 … EH-10, editor 17, CLAP ABI 12, VST3 unit 2 and ABI 11) | success |
+| | all tests except the two embedding tests (217: core 83, EH-01 … EH-10, editor 17, CLAP ABI 12, VST3 unit 2 and ABI 11, and the review regression tests; one more regression test is Linux-only) | success |
 | | release build, package, ABI smoke test of the packaged files (both formats bit-identical to the engine over 24000 frames; exports `clap_entry`, `GetPluginFactory`, `InitDll`, `ExitDll`) | success |
 | | the two Win32 embedding tests (`eh13_clap_gui`, `eh13_vst3_gui`) **with Mesa's software OpenGL** | success |
 
@@ -76,8 +77,12 @@ The benchmark step is informational on shared runners; on the Windows runner (48
 patch p99 350 µs, all transforms at maximum in the worst mode p99 499 µs.
 
 **Release workflow.** `.github/workflows/release.yml` builds, unpacks and smoke-tests one archive per platform and
-publishes a GitHub Release; see `CONTRIBUTING.md`. Its steps were run locally on Linux (stamp, package, archive,
-unpack, checksums, ABI smoke with the version check). No release has been published.
+publishes a GitHub Release; see `CONTRIBUTING.md`. Its dry run was executed on GitHub ([run 48750193884](https://github.com/leo-aa88/event-horizon/actions/runs/48750193884),
+commit `e1d5cfb`): the green CI run was found, the version resolved to 0.1.1 (patch over 0.1.0), and on both Ubuntu
+and Windows the version was stamped, the package built and archived, the archive unpacked again, its checksums
+verified, and both plugin binaries loaded through their real entry points (they report 0.1.1 and process audio
+identically to the engine). The publish job was skipped, as a dry run requires: no tag and no release exist. The
+publish job itself (creating the release and its tag) has therefore never run.
 
 ## Validators
 
