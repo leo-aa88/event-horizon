@@ -1,0 +1,1 @@
+soak: 4 instances, 30 min wall clock, 48 kHz / 256, randomized automation; machine: 12th Gen Intel(R) Core(TM) i7-12650H; linux x86_64; 16 logical CPUs

@@ -1,11 +1,13 @@
-//! EH-13 (GUI): the CLAP editor embedded in a real X11 parent window:
-//! API negotiation, create, parent, show, resize, hide, destroy, repeated
-//! open/close and teardown with the editor open.
+//! EH-13 (GUI): the CLAP editor embedded in a real native parent window
+//! (X11 on Linux, an `HWND` on Windows): API negotiation, create, parent,
+//! show, resize, hide, destroy, repeated open/close and teardown with the
+//! editor open.
 //!
-//! Needs an X display (a real one, XWayland or Xvfb). Without one the test
-//! reports NOT RUN and returns; with `EH_REQUIRE_DISPLAY` set it fails.
+//! Needs a display (on Linux a real X server, XWayland or Xvfb). Without
+//! one the test reports NOT RUN and returns; with `EH_REQUIRE_DISPLAY` set
+//! it fails.
 #![allow(clippy::unnecessary_mut_passed)] // host extension wrappers differ in which calls take `&mut`
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", target_os = "windows"))]
 
 use clack_extensions::gui::{GuiApiType, GuiConfiguration, GuiSize, HostGui, HostGuiImpl, PluginGui, Window};
 use clack_host::prelude::*;
@@ -15,9 +17,27 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-#[path = "../../../test-support/x11_host.rs"]
-mod x11_host;
-use x11_host::X11Host;
+#[path = "../../../test-support/host_window.rs"]
+mod host_window;
+use host_window::HostWindow;
+
+/// The embedding API of this platform and the other platform's (which must
+/// be refused).
+#[cfg(target_os = "linux")]
+const NATIVE: (GuiApiType<'static>, GuiApiType<'static>) = (GuiApiType::X11, GuiApiType::WIN32);
+#[cfg(target_os = "windows")]
+const NATIVE: (GuiApiType<'static>, GuiApiType<'static>) = (GuiApiType::WIN32, GuiApiType::X11);
+
+fn parent_of(host: &HostWindow) -> Window<'static, '_> {
+    #[cfg(target_os = "linux")]
+    {
+        Window::from_x11_handle(host.id() as _)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Window::from_generic_ptr(GuiApiType::WIN32, host.id() as *mut std::ffi::c_void)
+    }
+}
 
 #[derive(Default)]
 struct Counters {
@@ -67,7 +87,7 @@ impl HostHandlers for GuiHost {
 
 fn library_path() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
-    let path = exe.parent().unwrap().join("libevent_horizon_clap.so");
+    let path = exe.parent().unwrap().join(if cfg!(windows) { "event_horizon_clap.dll" } else { "libevent_horizon_clap.so" });
     assert!(path.is_file(), "plugin library not found at {}", path.display());
     path
 }
@@ -75,9 +95,9 @@ fn library_path() -> PathBuf {
 const WAIT: Duration = Duration::from_secs(8);
 
 #[test]
-fn editor_embeds_resizes_and_tears_down_in_an_x11_parent() {
-    let Some(host) = X11Host::open(640, 480) else {
-        println!("NOT RUN: no X display available (set EH_REQUIRE_DISPLAY to make this a failure)");
+fn editor_embeds_resizes_and_tears_down_in_a_native_parent() {
+    let Some(host) = HostWindow::open(640, 480) else {
+        println!("NOT RUN: no display available (set EH_REQUIRE_DISPLAY to make this a failure)");
         return;
     };
     // SAFETY: loads this repository's own freshly built CLAP library.
@@ -89,20 +109,14 @@ fn editor_embeds_resizes_and_tears_down_in_an_x11_parent() {
     let mut plugin = PluginInstance::<GuiHost>::new(move |_| Shared(c), |_| Main, &entry, &id, &info).expect("create plugin");
 
     let gui = plugin.plugin_handle().get_extension::<PluginGui>().expect("gui extension");
-    let x11 = GuiConfiguration { api_type: GuiApiType::X11, is_floating: false };
+    let x11 = GuiConfiguration { api_type: NATIVE.0, is_floating: false };
     {
         let mut h = plugin.plugin_handle();
-        assert!(gui.is_api_supported(&mut h, x11), "embedded X11 must be supported on Linux");
-        assert!(
-            !gui.is_api_supported(&mut h, GuiConfiguration { api_type: GuiApiType::X11, is_floating: true }),
-            "floating is not offered"
-        );
-        assert!(
-            !gui.is_api_supported(&mut h, GuiConfiguration { api_type: GuiApiType::WAYLAND, is_floating: false }),
-            "native Wayland embedding is not offered"
-        );
-        assert!(!gui.is_api_supported(&mut h, GuiConfiguration { api_type: GuiApiType::WIN32, is_floating: false }));
-        assert_eq!(gui.get_preferred_api(&mut h).map(|c| (c.api_type, c.is_floating)), Some((GuiApiType::X11, false)));
+        assert!(gui.is_api_supported(&mut h, x11), "embedding in the platform's native window must be supported");
+        assert!(!gui.is_api_supported(&mut h, GuiConfiguration { api_type: NATIVE.0, is_floating: true }), "floating is not offered");
+        assert!(!gui.is_api_supported(&mut h, GuiConfiguration { api_type: GuiApiType::WAYLAND, is_floating: false }), "native Wayland embedding is not offered");
+        assert!(!gui.is_api_supported(&mut h, GuiConfiguration { api_type: NATIVE.1, is_floating: false }));
+        assert_eq!(gui.get_preferred_api(&mut h).map(|c| (c.api_type, c.is_floating)), Some((NATIVE.0, false)));
         // Not created yet: nothing to size, parent or show.
         assert!(gui.get_size(&mut h).is_none());
         assert!(gui.show(&mut h).is_err());
@@ -124,22 +138,20 @@ fn editor_embeds_resizes_and_tears_down_in_an_x11_parent() {
         assert!(gui.can_resize(&mut h));
         assert_eq!(gui.adjust_size(&mut h, GuiSize { width: 100, height: 100 }), Some(GuiSize { width: 420, height: 320 }), "minimum size");
         assert_eq!(gui.adjust_size(&mut h, GuiSize { width: 900, height: 700 }), Some(GuiSize { width: 900, height: 700 }));
-        // SAFETY: the X11 window outlives the plugin's use of it (destroyed after gui.destroy).
-        unsafe { gui.set_parent(&mut h, Window::from_x11_handle(host.window as _)) }.expect("set_parent");
+        // SAFETY: the host window outlives the plugin's use of it (destroyed after gui.destroy).
+        unsafe { gui.set_parent(&mut h, parent_of(&host)) }.expect("set_parent");
         gui.show(&mut h).expect("show");
 
-        // A real child window appears inside the host window, mapped, at the editor size.
-        let appeared = host.wait(
-            WAIT,
-            || pump(&mut plugin, &counters),
-            |hst| hst.children().iter().any(|c| hst.is_viewable(*c) && hst.size(*c) == Some((640, 480))),
-        );
+        // A real child window appears inside the host window, visible, at the editor size.
+        let appeared = host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.child_visible() && hst.child_size() == Some((640, 480)));
         assert!(
             appeared,
-            "round {round}: no mapped 640x480 child in the host window (children: {:?})",
-            host.children().iter().map(|c| (host.size(*c), host.is_viewable(*c))).collect::<Vec<_>>()
+            "round {round}: no visible 640x480 child in the host window (children {}, size {:?}, visible {})",
+            host.child_count(),
+            host.child_size(),
+            host.child_visible()
         );
-        let child = host.children()[0];
+        assert_eq!(host.child_count(), 1, "exactly one child window");
 
         // Host-driven resize.
         host.resize(800, 600);
@@ -147,9 +159,9 @@ fn editor_embeds_resizes_and_tears_down_in_an_x11_parent() {
         gui.set_size(&mut h, GuiSize { width: 800, height: 600 }).expect("set_size");
         assert!(gui.set_size(&mut h, GuiSize { width: 10, height: 10 }).is_err(), "a size below the minimum must be refused");
         assert!(
-            host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.size(child) == Some((800, 600))),
+            host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.child_size() == Some((800, 600))),
             "round {round}: child did not follow the resize: {:?}",
-            host.size(child)
+            host.child_size()
         );
         let mut h = plugin.plugin_handle();
         assert_eq!(gui.get_size(&mut h), Some(GuiSize { width: 800, height: 600 }));
@@ -157,19 +169,19 @@ fn editor_embeds_resizes_and_tears_down_in_an_x11_parent() {
         // Hide and show again.
         gui.hide(&mut h).expect("hide");
         assert!(
-            host.wait(WAIT, || pump(&mut plugin, &counters), |hst| !hst.is_viewable(child)),
+            host.wait(WAIT, || pump(&mut plugin, &counters), |hst| !hst.child_visible()),
             "round {round}: child still visible after hide"
         );
         let mut h = plugin.plugin_handle();
         gui.show(&mut h).expect("show again");
-        assert!(host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.is_viewable(child)), "round {round}: child did not come back");
+        assert!(host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.child_visible()), "round {round}: child did not come back");
 
         // Let it draw a few frames, then destroy: the child is gone.
         host.wait(Duration::from_millis(300), || pump(&mut plugin, &counters), |_| false);
         let mut h = plugin.plugin_handle();
         gui.destroy(&mut h);
         assert!(
-            host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.children().is_empty()),
+            host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.child_count() == 0),
             "round {round}: child window survived gui.destroy"
         );
         host.resize(640, 480);
@@ -180,10 +192,10 @@ fn editor_embeds_resizes_and_tears_down_in_an_x11_parent() {
     let mut h = plugin.plugin_handle();
     gui.create(&mut h, x11).unwrap();
     // SAFETY: as above.
-    unsafe { gui.set_parent(&mut h, Window::from_x11_handle(host.window as _)) }.unwrap();
+    unsafe { gui.set_parent(&mut h, parent_of(&host)) }.unwrap();
     gui.show(&mut h).unwrap();
-    assert!(host.wait(WAIT, || pump(&mut plugin, &counters), |hst| !hst.children().is_empty()));
+    assert!(host.wait(WAIT, || pump(&mut plugin, &counters), |hst| hst.child_count() > 0));
     drop(plugin);
-    assert!(host.wait(WAIT, || {}, |hst| hst.children().is_empty()), "child window survived plugin destruction");
+    assert!(host.wait(WAIT, || {}, |hst| hst.child_count() == 0), "child window survived plugin destruction");
     println!("EH-13 CLAP GUI: plugin destroyed with the editor open; child window removed");
 }

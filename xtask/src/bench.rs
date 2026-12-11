@@ -213,10 +213,14 @@ pub fn soak(args: &Args) -> Res<()> {
     let mut r = vec![0.0f32; block];
     let start = Instant::now();
     let mut next_report = 10.0;
-    let mut times = Vec::new();
+    // Fixed-size statistics, so the harness itself allocates nothing during
+    // the run and the RSS figures describe the engines only.
+    const BUCKETS: usize = 20_000; // 1 us resolution up to 20 ms
+    let mut histogram = vec![0u64; BUCKETS + 1];
+    let mut rss_log: Vec<(f64, u64)> = Vec::with_capacity(4096);
+    let (mut a, mut b) = (vec![0.0f32; block], vec![0.0f32; block]);
     let mut worst = 0.0f64;
     let (mut blocks, mut events) = (0u64, 0u64);
-    let mut rss_log: Vec<(f64, u64)> = Vec::new();
     let mut warm_rss = None;
     let mut peak = 0.0f32;
     println!("soak: {instances} instances, {minutes} min wall clock, 48 kHz / {block}, randomized automation; machine: {}", machine());
@@ -258,14 +262,13 @@ pub fn soak(args: &Args) -> Res<()> {
                     events += 1;
                 }
             }
-            let (mut a, mut b) = (l.clone(), r.clone());
+            a.copy_from_slice(&l);
+            b.copy_from_slice(&r);
             let t0 = Instant::now();
             e.process(&mut a, &mut b);
             let dt = t0.elapsed().as_secs_f64() * 1.0e6;
             worst = worst.max(dt);
-            if blocks % 8 == 0 {
-                times.push(dt);
-            }
+            histogram[(dt as usize).min(BUCKETS)] += 1;
             for v in a.iter().chain(b.iter()) {
                 if !v.is_finite() {
                     return Err(format!("instance {k}: non-finite output after {blocks} blocks").into());
@@ -287,7 +290,9 @@ pub fn soak(args: &Args) -> Res<()> {
                 if warm_rss.is_none() && t >= 60.0 {
                     warm_rss = Some(rss);
                 }
-                rss_log.push((t, rss));
+                if rss_log.len() < rss_log.capacity() {
+                    rss_log.push((t, rss));
+                }
             }
             if (next_report as u64) % 300 == 0 {
                 println!("soak: {:.0} s, {blocks} blocks, RSS {:?} KiB, worst block {:.0} us, peak {:.3}", t, rss_kib(), worst, peak);
@@ -295,7 +300,19 @@ pub fn soak(args: &Args) -> Res<()> {
             next_report += 10.0;
         }
     }
-    let s = stats(times);
+    let total: u64 = histogram.iter().sum();
+    let quantile = |q: f64| {
+        let target = (total as f64 * q) as u64;
+        let mut seen = 0u64;
+        for (us, count) in histogram.iter().enumerate() {
+            seen += count;
+            if seen >= target {
+                return us as f64;
+            }
+        }
+        BUCKETS as f64
+    };
+    let s = Stats { p50: quantile(0.50), p95: quantile(0.95), p99: quantile(0.99), max: worst };
     let audio_hours = blocks as f64 * block as f64 / rate / 3600.0;
     let end_rss = rss_kib();
     println!("\n## Soak result\n");
@@ -304,7 +321,7 @@ pub fn soak(args: &Args) -> Res<()> {
         start.elapsed().as_secs_f64() / 60.0,
         audio_hours
     );
-    println!("* block time (us): p50 {:.0}, p95 {:.0}, p99 {:.0}, max {:.0}", s.p50, s.p95, s.p99, worst);
+    println!("* block time (us): p50 {:.0}, p95 {:.0}, p99 {:.0}, max {:.0} (the maximum reflects whatever else the machine was doing)", s.p50, s.p95, s.p99, s.max);
     println!("* output: all finite, peak {:.4} (ceiling 1.0), no tank poisoning", peak);
     match (warm_rss, end_rss) {
         (Some(w), Some(e)) => {

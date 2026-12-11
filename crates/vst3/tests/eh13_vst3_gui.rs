@@ -1,10 +1,11 @@
-//! EH-13 (GUI): the VST3 editor view embedded in a real X11 parent window
-//! through `IPlugView`, with a host `IPlugFrame` that offers `IRunLoop`.
+//! EH-13 (GUI): the VST3 editor view embedded in a real native parent
+//! window (X11 on Linux, an `HWND` on Windows) through `IPlugView`. On Linux
+//! the host `IPlugFrame` offers `IRunLoop`, as VST3 requires there.
 //!
-//! Needs an X display. Without one the test reports NOT RUN and returns;
-//! with `EH_REQUIRE_DISPLAY` set it fails.
+//! Needs a display. Without one the test reports NOT RUN and returns; with
+//! `EH_REQUIRE_DISPLAY` set it fails.
 #![allow(clippy::unnecessary_cast)] // binding integer types differ per platform
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", target_os = "windows"))]
 #![allow(non_snake_case)]
 
 use std::cell::RefCell;
@@ -17,9 +18,9 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComRef, ComWrapper, Interface};
 
-#[path = "../../../test-support/x11_host.rs"]
-mod x11_host;
-use x11_host::X11Host;
+#[path = "../../../test-support/host_window.rs"]
+mod host_window;
+use host_window::HostWindow;
 
 /// Host frame: accepts resize requests and offers a run loop whose timers
 /// the test fires by hand (as a host's UI loop would).
@@ -93,26 +94,38 @@ impl IComponentHandlerTrait for Handler {
 
 fn library_path() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
-    let path = exe.parent().unwrap().join("libevent_horizon_vst3.so");
+    let path = exe.parent().unwrap().join(if cfg!(windows) { "event_horizon_vst3.dll" } else { "libevent_horizon_vst3.so" });
     assert!(path.is_file(), "plugin module not found at {}", path.display());
     path
 }
 
 const WAIT: Duration = Duration::from_secs(8);
-const X11: &[u8] = b"X11EmbedWindowID\0";
+/// This platform's VST3 window type and the other platform's (refused).
+#[cfg(target_os = "linux")]
+const TYPES: (&std::ffi::CStr, &std::ffi::CStr) = (c"X11EmbedWindowID", c"HWND");
+#[cfg(target_os = "windows")]
+const TYPES: (&std::ffi::CStr, &std::ffi::CStr) = (c"HWND", c"X11EmbedWindowID");
 
 #[test]
-fn view_embeds_resizes_and_tears_down_in_an_x11_parent() {
-    let Some(host) = X11Host::open(640, 480) else {
-        println!("NOT RUN: no X display available (set EH_REQUIRE_DISPLAY to make this a failure)");
+fn view_embeds_resizes_and_tears_down_in_a_native_parent() {
+    let Some(host) = HostWindow::open(640, 480) else {
+        println!("NOT RUN: no display available (set EH_REQUIRE_DISPLAY to make this a failure)");
         return;
     };
     // SAFETY: loads this repository's own freshly built VST3 module and
     // calls its documented entry points.
     let (lib, factory) = unsafe {
         let lib = libloading::Library::new(library_path()).expect("module must load");
-        let entry: libloading::Symbol<unsafe extern "system" fn(*mut c_void) -> bool> = lib.get(b"ModuleEntry\0").unwrap();
-        assert!(entry(std::ptr::null_mut()));
+        #[cfg(target_os = "linux")]
+        {
+            let entry: libloading::Symbol<unsafe extern "system" fn(*mut c_void) -> bool> = lib.get(b"ModuleEntry\0").unwrap();
+            assert!(entry(std::ptr::null_mut()));
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let entry: libloading::Symbol<unsafe extern "system" fn() -> bool> = lib.get(b"InitDll\0").unwrap();
+            assert!(entry());
+        }
         let get: libloading::Symbol<unsafe extern "system" fn() -> *mut IPluginFactory> = lib.get(b"GetPluginFactory\0").unwrap();
         let factory = ComPtr::from_raw(get()).expect("factory");
         (lib, factory)
@@ -145,8 +158,8 @@ fn view_embeds_resizes_and_tears_down_in_an_x11_parent() {
 
         for round in 0..3 {
             let view = ComPtr::from_raw(controller.createView(c"editor".as_ptr())).expect("createView editor");
-            assert_eq!(view.isPlatformTypeSupported(X11.as_ptr().cast()), kResultTrue);
-            assert_eq!(view.isPlatformTypeSupported(c"HWND".as_ptr()), kResultFalse);
+            assert_eq!(view.isPlatformTypeSupported(TYPES.0.as_ptr()), kResultTrue);
+            assert_eq!(view.isPlatformTypeSupported(TYPES.1.as_ptr()), kResultFalse);
             assert_eq!(view.isPlatformTypeSupported(c"NSView".as_ptr()), kResultFalse);
             assert_eq!(view.setFrame(frame.as_ptr()), kResultOk);
             let mut rect = ViewRect { left: 0, top: 0, right: 0, bottom: 0 };
@@ -158,33 +171,36 @@ fn view_embeds_resizes_and_tears_down_in_an_x11_parent() {
             assert_eq!((small.right, small.bottom), (420, 320), "minimum size");
 
             // Wrong platform type or null parent: refused, nothing created.
-            assert_ne!(view.attached(host.window as usize as *mut c_void, c"HWND".as_ptr()), kResultOk);
-            assert_ne!(view.attached(std::ptr::null_mut(), X11.as_ptr().cast()), kResultOk);
-            assert!(host.children().is_empty());
+            assert_ne!(view.attached(host.id() as *mut c_void, TYPES.1.as_ptr()), kResultOk);
+            assert_ne!(view.attached(std::ptr::null_mut(), TYPES.0.as_ptr()), kResultOk);
+            assert_eq!(host.child_count(), 0);
 
-            assert_eq!(view.attached(host.window as usize as *mut c_void, X11.as_ptr().cast()), kResultOk);
-            assert!(log.lock().unwrap().iter().any(|l| l == "registerTimer 30"), "the view did not use the host run loop");
-            assert_ne!(view.attached(host.window as usize as *mut c_void, X11.as_ptr().cast()), kResultOk, "double attach must fail");
-            let appeared = host.wait(WAIT, &pump, |h| h.children().iter().any(|c| h.is_viewable(*c) && h.size(*c) == Some((640, 480))));
-            assert!(appeared, "round {round}: no mapped 640x480 child in the host window");
-            let child = host.children()[0];
+            assert_eq!(view.attached(host.id() as *mut c_void, TYPES.0.as_ptr()), kResultOk);
+            if cfg!(target_os = "linux") {
+                assert!(log.lock().unwrap().iter().any(|l| l == "registerTimer 30"), "the view did not use the host run loop");
+            }
+            assert_ne!(view.attached(host.id() as *mut c_void, TYPES.0.as_ptr()), kResultOk, "double attach must fail");
+            let appeared = host.wait(WAIT, &pump, |h| h.child_visible() && h.child_size() == Some((640, 480)));
+            assert!(appeared, "round {round}: no visible 640x480 child in the host window (size {:?})", host.child_size());
 
             host.resize(900, 700);
             let mut bigger = ViewRect { left: 0, top: 0, right: 900, bottom: 700 };
             assert_eq!(view.onSize(&mut bigger), kResultOk);
             assert!(
-                host.wait(WAIT, &pump, |h| h.size(child) == Some((900, 700))),
+                host.wait(WAIT, &pump, |h| h.child_size() == Some((900, 700))),
                 "round {round}: child did not follow onSize: {:?}",
-                host.size(child)
+                host.child_size()
             );
             assert_eq!(view.getSize(&mut rect), kResultOk);
             assert_eq!((rect.right, rect.bottom), (900, 700));
 
             host.wait(Duration::from_millis(300), &pump, |_| false);
             assert_eq!(view.removed(), kResultOk);
-            assert!(log.lock().unwrap().iter().any(|l| l == "unregisterTimer"), "the timer was not unregistered");
+            if cfg!(target_os = "linux") {
+                assert!(log.lock().unwrap().iter().any(|l| l == "unregisterTimer"), "the timer was not unregistered");
+            }
             assert!(frame_obj.timers.borrow().is_empty());
-            assert!(host.wait(WAIT, &pump, |h| h.children().is_empty()), "round {round}: child window survived removed()");
+            assert!(host.wait(WAIT, &pump, |h| h.child_count() == 0), "round {round}: child window survived removed()");
             assert_eq!(view.setFrame(std::ptr::null_mut()), kResultOk);
             drop(view);
             host.resize(640, 480);
@@ -195,10 +211,10 @@ fn view_embeds_resizes_and_tears_down_in_an_x11_parent() {
         // Releasing the view while attached closes the editor too.
         let view = ComPtr::from_raw(controller.createView(c"editor".as_ptr())).unwrap();
         assert_eq!(view.setFrame(frame.as_ptr()), kResultOk);
-        assert_eq!(view.attached(host.window as usize as *mut c_void, X11.as_ptr().cast()), kResultOk);
-        assert!(host.wait(WAIT, &pump, |h| !h.children().is_empty()));
+        assert_eq!(view.attached(host.id() as *mut c_void, TYPES.0.as_ptr()), kResultOk);
+        assert!(host.wait(WAIT, &pump, |h| h.child_count() > 0));
         drop(view);
-        assert!(host.wait(WAIT, &pump, |h| h.children().is_empty()), "child window survived the release of the view");
+        assert!(host.wait(WAIT, &pump, |h| h.child_count() == 0), "child window survived the release of the view");
         println!("EH-13 VST3 GUI: view released while attached; child window removed");
         assert_eq!(controller.terminate(), kResultOk);
     }

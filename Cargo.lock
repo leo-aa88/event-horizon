@@ -628,6 +628,7 @@ dependencies = [
  "clack-plugin",
  "event-horizon-core",
  "event-horizon-editor",
+ "windows-sys 0.61.2",
  "x11rb 0.14.0",
 ]
 
@@ -663,6 +664,7 @@ dependencies = [
  "event-horizon-editor",
  "libloading 0.9.1",
  "vst3",
+ "windows-sys 0.61.2",
  "x11rb 0.14.0",
 ]
 
