@@ -184,6 +184,10 @@ pub struct Spectral {
     rng: Rng,
     frames: u64,
     captures: u64,
+    /// Per-channel capture request and hold flags. The two channels run
+    /// their frames half a hop apart (see `process`).
+    ch_capture: [bool; 2],
+    ch_frozen: [bool; 2],
     armed_prev: f32,
     armed_wait: u32,
 }
@@ -256,6 +260,8 @@ impl Spectral {
             captures: 0,
             armed_prev: 0.0,
             armed_wait: 0,
+            ch_capture: [false; 2],
+            ch_frozen: [false; 2],
         }
     }
 
@@ -302,11 +308,15 @@ impl Spectral {
         self.state = FreezeState::Armed;
         self.armed_prev = 0.0;
         self.armed_wait = 0;
+        self.ch_capture = [false; 2];
+        self.ch_frozen = [false; 2];
     }
 
     /// Back to live tracking. The held spectrum decays with the smear time.
     pub fn release(&mut self) {
         self.state = FreezeState::Live;
+        self.ch_capture = [false; 2];
+        self.ch_frozen = [false; 2];
     }
 
     /// Silences every buffer and forgets any held spectrum. Keeps the
@@ -321,6 +331,8 @@ impl Spectral {
         self.frames = 0;
         self.armed_prev = 0.0;
         self.armed_wait = 0;
+        self.ch_capture = [false; 2];
+        self.ch_frozen = [false; 2];
         if matches!(self.state, FreezeState::Frozen | FreezeState::Capturing) {
             self.state = FreezeState::Armed;
         }
@@ -342,20 +354,24 @@ impl Spectral {
         self.ch[1].ola[p] = 0.0;
         self.pos = if p + 1 == self.n { 0 } else { p + 1 };
         self.hop_count += 1;
+        // The two channels run their frames half a hop apart, so the cost of
+        // a frame (two transforms and the per-bin work) is never paid for
+        // both channels inside the same small host block.
         if self.hop_count == self.hop {
             self.hop_count = 0;
-            self.frame_step(ctl);
+            self.decide();
+            self.channel_step(0, ctl);
+            self.frames += 1;
+        } else if self.hop_count == self.hop / 2 {
+            self.channel_step(1, ctl);
         }
         out
     }
 
-    fn frame_step(&mut self, ctl: &SpectralCtl) {
+    /// Decides, once per hop, whether the coming frames capture. Both
+    /// channels then capture at their next frame.
+    fn decide(&mut self) {
         let n = self.n;
-        let pos = self.pos; // oldest sample
-        let bins = n / 2 + 1;
-
-        // Decide what this frame does before touching either channel so both
-        // channels capture the same frame.
         let capture = match self.state {
             FreezeState::Capturing => true,
             FreezeState::Armed => {
@@ -381,7 +397,20 @@ impl Spectral {
             }
             _ => false,
         };
-        let frozen = self.state == FreezeState::Frozen;
+        if capture {
+            self.ch_capture = [true; 2];
+            self.state = FreezeState::Frozen;
+            self.captures += 1;
+        }
+    }
+
+    /// One analysis/synthesis frame of one channel.
+    fn channel_step(&mut self, index: usize, ctl: &SpectralCtl) {
+        let n = self.n;
+        let pos = self.pos; // oldest sample
+        let bins = n / 2 + 1;
+        let capture = self.ch_capture[index];
+        let frozen = self.ch_frozen[index] && !capture;
         let jitter = if ctl.jitter.is_finite() { ctl.jitter.clamp(0.0, 0.5) } else { 0.0 };
         let mut retain = [0.0f32; 4];
         for (dst, src) in retain.iter_mut().zip(ctl.retain.iter()) {
@@ -389,7 +418,8 @@ impl Spectral {
         }
 
         let scale = 1.0 / (n as f32 * 1.5);
-        for c in self.ch.iter_mut() {
+        {
+            let c = &mut self.ch[index];
             // Analysis.
             let (head, tail) = c.input.split_at(pos);
             let split = tail.len();
@@ -515,10 +545,9 @@ impl Spectral {
             }
         }
         if capture {
-            self.state = FreezeState::Frozen;
-            self.captures += 1;
+            self.ch_capture[index] = false;
+            self.ch_frozen[index] = true;
         }
-        self.frames += 1;
     }
 }
 

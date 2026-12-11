@@ -32,6 +32,8 @@ struct Features {
     alien_db: f32,
     /// Level of the resonator fundamental an octave below the root vs at the root (dB).
     low_root_db: f32,
+    /// High band (2-8 kHz) against low band (100-500 Hz) in a noise tail (dB).
+    hf_db: f32,
 }
 
 fn onset_ms(x: &[f32]) -> f32 {
@@ -119,7 +121,13 @@ fn measure(mode: usize) -> Features {
     let stretched: f32 = e_at(f0 * STRETCHED[1]) + e_at(f0 * STRETCHED[5]);
     let e_early = |x: &[f32]| x[..s(0.15)].iter().map(|v| v * v).sum::<f32>().max(1e-30);
 
+    // Spectral balance of the tail itself, on a broadband source.
+    let tail_noise = render(&base.with(P::Decay, 6.0), &signals::noise_burst(FSF, 0.3, 3.0, 0.5, 5));
+    let seg = &tail_noise.l[s(1.0)..s(1.0) + 65_536];
+    let hf_db = 10.0 * (analysis::band_energy(seg, FSF, 2000.0, 8000.0).max(1e-30) / analysis::band_energy(seg, FSF, 100.0, 500.0).max(1e-30)).log10();
+
     Features {
+        hf_db,
         onset_l_ms: onset_ms(&ir.l),
         onset_r_ms: onset_ms(&ir.r),
         centroid: analysis::centroid(&late.l, FSF),
@@ -150,6 +158,7 @@ fn distances(a: &Features, b: &Features) -> Vec<(&'static str, f32)> {
         ("tank balance", (a.early_lr_db - b.early_lr_db).abs() / 3.0),
         ("partial series", (a.alien_db - b.alien_db).abs() / 6.0),
         ("resonator octave", (a.low_root_db - b.low_root_db).abs() / 8.0),
+        ("brightness", (a.hf_db - b.hf_db).abs() / 4.0),
     ]
 }
 
@@ -208,7 +217,10 @@ fn modes_have_distinct_measurable_identities() {
         assert!(f[4].onset_l_ms >= f[m].onset_l_ms - 0.1, "Dark Matter is not the largest space");
         assert!(f[4].low_root_db > f[m].low_root_db + 8.0, "Dark Matter partials are not an octave lower than {}", MODE_NAMES[m]);
     }
-    assert!(f[4].centroid < 0.8 * f[0].centroid);
+    println!("EH-05 tail brightness (2-8 kHz vs 100-500 Hz, dB): {:?}", f.iter().map(|m| (m.hf_db * 10.0).round() / 10.0).collect::<Vec<_>>());
+    for m in others(4) {
+        assert!(f[4].hf_db < f[m].hf_db - 3.0, "Dark Matter is not the darkest tail (vs {}: {:.1} vs {:.1} dB)", MODE_NAMES[m], f[4].hf_db, f[m].hf_db);
+    }
     // Wormhole: reverse grains even with Reverse at 0, the densest overlap.
     for m in others(5) {
         assert!(f[5].grain_skew < f[m].grain_skew - 0.5, "Wormhole is not the most reversed (vs {})", MODE_NAMES[m]);
