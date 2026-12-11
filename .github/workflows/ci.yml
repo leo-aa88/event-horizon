@@ -72,13 +72,29 @@ jobs:
         with:
           name: event-horizon-windows-x86_64
           path: dist/
-      # Last, so that a failure here does not hide the steps above. The editor
-      # needs an OpenGL driver; GitHub's Windows runners have no GPU driver and
-      # the windowing library's OpenGL setup fails there (the plugin then
-      # refuses to open its editor and keeps running). This step is expected
-      # to fail on such a runner until it is given a software OpenGL; it is
-      # not marked continue-on-error, so the job shows the truth.
-      - name: Win32 editor embedding tests (need an OpenGL driver)
+      # The editor draws with OpenGL and GitHub's Windows runners have no GPU
+      # driver: without help the windowing library's OpenGL setup fails there
+      # and the editor (correctly) refuses to open. Mesa's software renderer is
+      # placed next to the test executables for the embedding tests only, the
+      # same role Xvfb + llvmpipe play in the Ubuntu job. The archive is pinned
+      # by version and SHA-256; it is used in CI only and never packaged.
+      - name: Software OpenGL (Mesa llvmpipe) for the embedding tests
+        shell: pwsh
+        run: |
+          $url = "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z"
+          $sha = "64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1"
+          $archive = Join-Path $env:RUNNER_TEMP "mesa.7z"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $sha) { throw "Mesa archive checksum mismatch: $actual" }
+          $out = Join-Path $env:RUNNER_TEMP "mesa"
+          7z x $archive "-o$out" "x64\opengl32.dll" "x64\libgallium_wgl.dll" -y
+          if ($LASTEXITCODE -ne 0) { throw "extracting Mesa failed" }
+          Copy-Item (Join-Path $out "x64\opengl32.dll"), (Join-Path $out "x64\libgallium_wgl.dll") "target\debug\deps\"
+          Get-ChildItem "target\debug\deps\opengl32.dll", "target\debug\deps\libgallium_wgl.dll" | Format-Table Name, Length
+      # Last, so that a failure here does not hide the steps above.
+      - name: Win32 editor embedding tests (software OpenGL)
         run: cargo test --locked --no-fail-fast -p event-horizon-clap -p event-horizon-vst3 --test 'eh13_*_gui'
         env:
           EH_REQUIRE_DISPLAY: "1"
+          GALLIUM_DRIVER: llvmpipe
