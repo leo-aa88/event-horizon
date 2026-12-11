@@ -17,7 +17,11 @@ impl Ring {
     /// interpolation guard room.
     pub fn new(max_delay: usize) -> Self {
         let len = (max_delay + 8).next_power_of_two();
-        Ring { buf: vec![0.0; len].into_boxed_slice(), mask: len - 1, w: 0 }
+        Ring {
+            buf: vec![0.0; len].into_boxed_slice(),
+            mask: len - 1,
+            w: 0,
+        }
     }
 
     /// Largest delay (in samples) that cubic reads may request.
@@ -97,7 +101,10 @@ pub struct Allpass {
 
 impl Allpass {
     pub fn new(max_delay: usize) -> Self {
-        Allpass { ring: Ring::new(max_delay.max(2)), delay: max_delay.max(1) }
+        Allpass {
+            ring: Ring::new(max_delay.max(2)),
+            delay: max_delay.max(1),
+        }
     }
 
     /// Sets the delay length in samples (clamped to the allocation).

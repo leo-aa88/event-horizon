@@ -36,10 +36,28 @@ impl ResonatorCtl {
     /// * `alien`: `0` stretched series .. `1` alien series as the
     ///   inharmonic target.
     /// * `spread`: `0..=1`, lowers Q (wider partials).
-    pub fn new(root_note: f32, inharmonicity: f32, alien: f32, spread: f32, sample_rate: f32) -> Self {
-        let f0 = midi_to_hz(if root_note.is_finite() { root_note.clamp(0.0, 127.0) } else { 48.0 });
-        let inh = if inharmonicity.is_finite() { inharmonicity.clamp(0.0, 1.0) } else { 0.0 };
-        let al = if alien.is_finite() { alien.clamp(0.0, 1.0) } else { 0.0 };
+    pub fn new(
+        root_note: f32,
+        inharmonicity: f32,
+        alien: f32,
+        spread: f32,
+        sample_rate: f32,
+    ) -> Self {
+        let f0 = midi_to_hz(if root_note.is_finite() {
+            root_note.clamp(0.0, 127.0)
+        } else {
+            48.0
+        });
+        let inh = if inharmonicity.is_finite() {
+            inharmonicity.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let al = if alien.is_finite() {
+            alien.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let q = 60.0 - 40.0 * spread.max(0.0).min(1.0);
         let mut coefs = [SvfCoefs::default(); PARTIALS];
         let mut gains = [0.0; PARTIALS];
@@ -51,10 +69,14 @@ impl ResonatorCtl {
             freqs[k] = f;
             if f < sample_rate * 0.42 {
                 coefs[k] = SvfCoefs::new(f, q, sample_rate);
-                gains[k] = BANK_SCALE / (1.0 + 0.25 * k as f32);
+                gains[k] = BANK_SCALE / (1.0 + 0.12 * k as f32);
             }
         }
-        ResonatorCtl { coefs, gains, freqs }
+        ResonatorCtl {
+            coefs,
+            gains,
+            freqs,
+        }
     }
 }
 
@@ -125,9 +147,12 @@ mod tests {
     #[test]
     fn bank_never_exceeds_unity_gain() {
         let fs = 48_000.0;
-        for (root, inh, alien, spread) in
-            [(24.0, 0.0, 0.0, 1.0), (48.0, 1.0, 1.0, 1.0), (60.0, 0.5, 0.5, 0.0), (96.0, 1.0, 0.0, 1.0)]
-        {
+        for (root, inh, alien, spread) in [
+            (24.0, 0.0, 0.0, 1.0),
+            (48.0, 1.0, 1.0, 1.0),
+            (60.0, 0.5, 0.5, 0.0),
+            (96.0, 1.0, 0.0, 1.0),
+        ] {
             let ctl = ResonatorCtl::new(root, inh, alien, spread, fs);
             for k in 0..PARTIALS {
                 for off in [0.97f32, 1.0, 1.03] {
@@ -144,10 +169,12 @@ mod tests {
     #[test]
     fn high_roots_mute_partials_above_nyquist() {
         let ctl = ResonatorCtl::new(96.0, 1.0, 0.0, 0.0, 22_050.0);
-        assert!(ctl.gains.iter().any(|g| *g == 0.0));
+        assert!(ctl.gains.contains(&0.0));
         let mut b = ResonatorBank::default();
         for n in 0..5000 {
-            assert!(b.process(1, if n % 2 == 0 { 1.0 } else { -1.0 }, &ctl).is_finite());
+            assert!(b
+                .process(1, if n % 2 == 0 { 1.0 } else { -1.0 }, &ctl)
+                .is_finite());
         }
     }
 }

@@ -216,6 +216,7 @@ pub const MODE_NAMES: [&str; MODE_COUNT] = [
     "Alien Cathedral",
 ];
 
+#[allow(clippy::too_many_arguments)]
 const fn p(
     id: ParamId,
     key: &'static str,
@@ -363,26 +364,32 @@ impl ParamDesc {
     /// Converts a normalized value to the physical domain. The input is
     /// clamped; stepped parameters round to the nearest step.
     pub fn to_plain(&self, normalized: f64) -> f64 {
-        let n = if normalized.is_finite() { normalized.clamp(0.0, 1.0) } else { 0.0 };
+        let n = if normalized.is_finite() {
+            normalized.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         match self.kind {
             Kind::Linear => self.min + n * (self.max - self.min),
             Kind::Log => self.min * (self.max / self.min).powf(n),
-            Kind::Int | Kind::Enum | Kind::Bool => {
-                (self.min + n * (self.max - self.min)).round().clamp(self.min, self.max)
-            }
+            Kind::Int | Kind::Enum | Kind::Bool => (self.min + n * (self.max - self.min))
+                .round()
+                .clamp(self.min, self.max),
         }
     }
 
     /// Converts a physical value to normalized. Finite out-of-range values
     /// are clamped; stepped parameters round to the nearest step.
     pub fn to_normalized(&self, plain: f64) -> f64 {
-        let v = if plain.is_finite() { plain.clamp(self.min, self.max) } else { self.default };
+        let v = if plain.is_finite() {
+            plain.clamp(self.min, self.max)
+        } else {
+            self.default
+        };
         match self.kind {
             Kind::Linear => (v - self.min) / (self.max - self.min),
             Kind::Log => (v / self.min).ln() / (self.max / self.min).ln(),
-            Kind::Int | Kind::Enum | Kind::Bool => {
-                (v.round() - self.min) / (self.max - self.min)
-            }
+            Kind::Int | Kind::Enum | Kind::Bool => (v.round() - self.min) / (self.max - self.min),
         }
     }
 
@@ -424,7 +431,11 @@ impl ParamDesc {
                 format!("{} ({})", note_name(n), n)
             }
             ParamId::Freeze | ParamId::Bypass => {
-                if plain >= 0.5 { "On".to_string() } else { "Off".to_string() }
+                if plain >= 0.5 {
+                    "On".to_string()
+                } else {
+                    "Off".to_string()
+                }
             }
             ParamId::Seed => format!("{}", plain.round() as i64),
             ParamId::Interval => format!("{:+.2} st", plain),
@@ -479,7 +490,11 @@ impl ParamDesc {
         let end = t
             .char_indices()
             .find(|(i, c)| {
-                !(c.is_ascii_digit() || *c == '.' || ((*c == '-' || *c == '+') && *i == 0) || *c == 'e' || *c == 'E')
+                !(c.is_ascii_digit()
+                    || *c == '.'
+                    || ((*c == '-' || *c == '+') && *i == 0)
+                    || *c == 'e'
+                    || *c == 'E')
             })
             .map(|(i, _)| i)
             .unwrap_or(t.len());
@@ -498,7 +513,9 @@ fn finite_clamped(v: f64, d: &ParamDesc) -> Option<f64> {
 
 /// Note name for a MIDI note number (C3 = 48, matching the default root).
 pub fn note_name(note: i32) -> String {
-    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
     let n = note.clamp(0, 127);
     format!("{}{}", NAMES[(n % 12) as usize], n / 12 - 1)
 }
@@ -701,9 +718,18 @@ mod tests {
             for k in 0..=10 {
                 let plain = d.to_plain(k as f64 / 10.0);
                 let text = d.format_plain(plain);
-                let parsed = d.parse_plain(&text).unwrap_or_else(|| panic!("{} {:?}", d.key, text));
+                let parsed = d
+                    .parse_plain(&text)
+                    .unwrap_or_else(|| panic!("{} {:?}", d.key, text));
                 let tol = (d.max - d.min) * 0.01 + 1e-9;
-                assert!((parsed - plain).abs() <= tol, "{} {:?} {} {}", d.key, text, parsed, plain);
+                assert!(
+                    (parsed - plain).abs() <= tol,
+                    "{} {:?} {} {}",
+                    d.key,
+                    text,
+                    parsed,
+                    plain
+                );
             }
             assert_eq!(d.parse_plain(""), None);
             assert_eq!(d.parse_plain("nonsense"), None);

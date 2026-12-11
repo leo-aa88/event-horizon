@@ -9,20 +9,37 @@ use eh_core::{MODE_COUNT, MODE_NAMES};
 
 fn check_audible(name: &str, values: &ParamValues) {
     let v = values.with(P::Mix, 100.0);
-    for (what, input) in [("impulse", analysis::impulse(s(3.0), 1.0, 1.0)), ("chord", chord(3.0))] {
+    for (what, input) in [
+        ("impulse", analysis::impulse(s(3.0), 1.0, 1.0)),
+        ("chord", chord(3.0)),
+    ] {
         let out = render(&v, &input);
         assert!(out.all_finite(), "{name}/{what}: non-finite output");
         let late = out.slice(s(1.5)..s(3.0));
-        assert!(late.rms() > 1.0e-5, "{name}/{what}: wet tail is silent ({})", late.rms());
-        assert!(analysis::rms(&late.l) > 1.0e-6 && analysis::rms(&late.r) > 1.0e-6, "{name}/{what}: one side is dead");
-        assert!(out.peak() <= 1.0, "{name}/{what}: wet peak {} above full scale", out.peak());
+        assert!(
+            late.rms() > 1.0e-5,
+            "{name}/{what}: wet tail is silent ({})",
+            late.rms()
+        );
+        assert!(
+            analysis::rms(&late.l) > 1.0e-6 && analysis::rms(&late.r) > 1.0e-6,
+            "{name}/{what}: one side is dead"
+        );
+        assert!(
+            out.peak() <= 1.0,
+            "{name}/{what}: wet peak {} above full scale",
+            out.peak()
+        );
     }
 }
 
 #[test]
 fn all_ten_modes_render_finite_nonzero_wet() {
     for mode in 0..MODE_COUNT {
-        check_audible(MODE_NAMES[mode], &ParamValues::default().with(P::Mode, mode as f64));
+        check_audible(
+            MODE_NAMES[mode],
+            &ParamValues::default().with(P::Mode, mode as f64),
+        );
     }
 }
 
@@ -37,12 +54,20 @@ fn all_thirteen_presets_render_finite_nonzero_wet() {
 #[test]
 fn presets_sound_different_from_each_other() {
     let input = chord(4.0);
-    let renders: Vec<Stereo> = FACTORY.iter().map(|p| render(&p.values().with(P::Mix, 100.0), &input)).collect();
+    let renders: Vec<Stereo> = FACTORY
+        .iter()
+        .map(|p| render(&p.values().with(P::Mix, 100.0), &input))
+        .collect();
     for i in 0..renders.len() {
         for j in (i + 1)..renders.len() {
             let diff = renders[i].max_diff(&renders[j]);
             let level = renders[i].peak().max(renders[j].peak());
-            assert!(diff > 0.05 * level, "{} and {} are nearly identical ({diff} vs {level})", FACTORY[i].name, FACTORY[j].name);
+            assert!(
+                diff > 0.05 * level,
+                "{} and {} are nearly identical ({diff} vs {level})",
+                FACTORY[i].name,
+                FACTORY[j].name
+            );
         }
     }
 }
@@ -52,7 +77,9 @@ fn mix_zero_is_the_exact_dry_signal() {
     let input = signals::noise_burst(FSF, 2.0, 2.0, 0.9, 7);
     // From a settled state the output is bit-identical to the input.
     for mode in 0..MODE_COUNT {
-        let v = ParamValues::default().with(P::Mode, mode as f64).with(P::Mix, 0.0);
+        let v = ParamValues::default()
+            .with(P::Mode, mode as f64)
+            .with(P::Mix, 0.0);
         let out = render(&v, &input);
         assert_eq!(out, input, "mode {mode}: Mix 0 is not the exact dry signal");
     }
@@ -60,8 +87,16 @@ fn mix_zero_is_the_exact_dry_signal() {
     let v = ParamValues::default();
     let mut e = engine(&v);
     let out = analysis::render_with(&mut e, &input, &[ev(s(0.5), P::Mix, 0.0)], &[256]);
-    assert_ne!(out.slice(0..s(0.5)), input.slice(0..s(0.5)), "wet was not audible before the change");
-    assert_eq!(out.slice(s(1.0)..s(2.0)), input.slice(s(1.0)..s(2.0)), "Mix 0 did not settle to exact dry");
+    assert_ne!(
+        out.slice(0..s(0.5)),
+        input.slice(0..s(0.5)),
+        "wet was not audible before the change"
+    );
+    assert_eq!(
+        out.slice(s(1.0)..s(2.0)),
+        input.slice(s(1.0)..s(2.0)),
+        "Mix 0 did not settle to exact dry"
+    );
 }
 
 #[test]
@@ -82,7 +117,11 @@ fn silence_in_gives_exact_silence_out() {
     }
     for p in FACTORY.iter() {
         let out = render(&p.values(), &silence);
-        assert_eq!(out, silence, "preset {} generated sound from silence", p.name);
+        assert_eq!(
+            out, silence,
+            "preset {} generated sound from silence",
+            p.name
+        );
     }
 }
 
@@ -94,7 +133,11 @@ fn width_zero_makes_the_wet_signal_mono() {
         *v *= -0.5;
     }
     for mode in 0..MODE_COUNT {
-        let v = wet().with(P::Mode, mode as f64).with(P::Width, 0.0).with(P::GrainAmount, 60.0).with(P::Spectral, 50.0);
+        let v = wet()
+            .with(P::Mode, mode as f64)
+            .with(P::Width, 0.0)
+            .with(P::GrainAmount, 60.0)
+            .with(P::Spectral, 50.0);
         let out = render(&v, &input);
         assert!(out.rms() > 1.0e-4);
         assert_eq!(out.l, out.r, "mode {mode}: wet L != R at Width 0");

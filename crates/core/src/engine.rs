@@ -51,16 +51,20 @@ pub const BASE_MS: [f32; LINES] = [
     29.7, 37.1, 41.9, 53.3, 61.7, 71.9, 83.9, 97.1, 31.3, 43.7, 47.9, 59.9, 67.1, 79.7, 89.3, 109.1,
 ];
 /// In-loop allpass lengths in milliseconds.
-const AP_MS: [f32; LINES] =
-    [5.3, 7.9, 6.1, 9.7, 11.3, 8.3, 13.1, 10.1, 5.9, 8.9, 6.7, 10.7, 12.1, 7.3, 13.9, 9.1];
+const AP_MS: [f32; LINES] = [
+    5.3, 7.9, 6.1, 9.7, 11.3, 8.3, 13.1, 10.1, 5.9, 8.9, 6.7, 10.7, 12.1, 7.3, 13.9, 9.1,
+];
 /// Input diffuser lengths in milliseconds (left, right).
 const DIFF_MS: [[f32; 4]; 2] = [[4.77, 3.59, 12.73, 9.31], [5.11, 3.87, 11.97, 9.83]];
 /// Longest line delay including modulation, in seconds.
 pub const MAX_LINE_S: f32 = 0.79;
 /// Longest pre-delay in seconds.
 const MAX_PREDELAY_S: f32 = 0.25;
-/// Half range of the gravity sweep in seconds at |gravity| = 1.
-const GRAVITY_SWEEP_S: f32 = 0.010;
+/// Half range of the gravity read-head sweep in seconds.
+const GRAVITY_SWEEP_S: f32 = 0.012;
+/// Crossfade when a gravity read head wraps from one end of its sweep to
+/// the other, in seconds.
+const GRAVITY_XFADE_S: f32 = 0.03;
 /// Read-head speed of the gravity sweep at |gravity| = 1 (samples/sample).
 const GRAVITY_SPEED: f64 = 0.012;
 /// Fastest allowed drift of a line delay in samples per sample.
@@ -91,6 +95,10 @@ const MAKEUP_REF_DECAY_S: f32 = 12.0;
 const PITCH_BUDGET: f32 = 0.92;
 const GRAIN_BUDGET: f32 = 0.95;
 const RES_BUDGET: f32 = 0.95;
+/// Gain of the direct resonator tap at Resonance 100 %. The bank passes
+/// only a few narrow bands of a tank coordinate, so its output is far
+/// quieter than the coordinate; this brings it up beside the tank.
+const RES_TAP_GAIN: f32 = 5.0;
 
 /// Tank coordinates owned by each replacement transform.
 const PITCH_LINES: [usize; 4] = [0, 1, 8, 9];
@@ -99,10 +107,12 @@ const GRAIN_SRC: [usize; 2] = [2, 10];
 const RES_LINES: [usize; 4] = [4, 5, 12, 13];
 const FOLD_LINES: [usize; 4] = [6, 7, 14, 15];
 
-const INJ_L: [f32; LINES] =
-    [1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, -1.0];
-const TAP_L: [f32; LINES] =
-    [1.0, -1.0, 1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0];
+const INJ_L: [f32; LINES] = [
+    1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, -1.0,
+];
+const TAP_L: [f32; LINES] = [
+    1.0, -1.0, 1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0,
+];
 
 /// Right injection sign: left sign times an alternating pattern, which makes
 /// the two vectors orthogonal within each tank.
@@ -147,7 +157,9 @@ impl std::fmt::Display for PrepareError {
             PrepareError::UnsupportedSampleRate(r) => {
                 write!(f, "unsupported sample rate {r} Hz (supported: {MIN_SAMPLE_RATE}..={MAX_SAMPLE_RATE})")
             }
-            PrepareError::UnsupportedBlockSize(b) => write!(f, "unsupported block size {b} (supported: 1..={MAX_BLOCK})"),
+            PrepareError::UnsupportedBlockSize(b) => {
+                write!(f, "unsupported block size {b} (supported: 1..={MAX_BLOCK})")
+            }
         }
     }
 }
@@ -239,8 +251,14 @@ struct Line {
     d_old: f64,
     /// Unmodulated delay the line is gliding or has jumped to.
     base: f64,
-    /// Fraction of the gravity sweep this line can afford.
-    sweep_frac: f32,
+    /// Gravity sweep: phase in `[0, 1)`, phase increment per sample, half
+    /// range in samples, wrap crossfade progress (`1` = idle) and the offset
+    /// of the outgoing head in units of the half range.
+    gp: f64,
+    g_inc: f64,
+    g_r: f32,
+    g_x: f32,
+    g_jump: f32,
     lfo_phase: f32,
     noise: SmoothNoise,
 }
@@ -278,10 +296,8 @@ pub struct Engine {
     ap_g: Ramp,
     xfade: f32,
     xfade_inc: f32,
-    grav_phase: f64,
-    grav_inc: f64,
-    grav_s: Ramp,
-    grav_s_max: f32,
+    grav_r_max: f32,
+    grav_x_inc: f32,
     rot_c: [f32; 8],
     rot_s: [f32; 8],
     rot_c_inc: [f32; 8],
@@ -304,6 +320,7 @@ pub struct Engine {
     res_active: bool,
     res_drive: f32,
     alpha_r: Ramp,
+    res_tap: Ramp,
     alpha_e: Ramp,
     fold_k: f32,
 
@@ -385,7 +402,9 @@ impl Engine {
     /// Validates `spec`, allocates every buffer and plans the transforms.
     /// Call off the audio thread.
     pub fn new(spec: PrepareSpec, values: &ParamValues) -> Result<Engine, PrepareError> {
-        if !(spec.sample_rate.is_finite() && (MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&spec.sample_rate)) {
+        if !(spec.sample_rate.is_finite()
+            && (MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&spec.sample_rate))
+        {
             return Err(PrepareError::UnsupportedSampleRate(spec.sample_rate));
         }
         if spec.max_block == 0 || spec.max_block > MAX_BLOCK {
@@ -394,8 +413,8 @@ impl Engine {
         let fs = spec.sample_rate as f32;
         let ctrl = control_interval(fs);
         let seed = values.plain(ParamId::Seed) as u32;
-        let grav_s_max = GRAVITY_SWEEP_S * fs;
-        let line_cap = (MAX_LINE_S * fs + grav_s_max) as usize + 16;
+        let grav_r_max = GRAVITY_SWEEP_S * fs;
+        let line_cap = (MAX_LINE_S * fs + 3.5 * grav_r_max) as usize + 16;
         let lines: [Line; LINES] = std::array::from_fn(|i| Line {
             ring: Ring::new(line_cap),
             ap: {
@@ -410,7 +429,11 @@ impl Engine {
             d_inc: 0.0,
             d_old: 64.0,
             base: 64.0,
-            sweep_frac: 1.0,
+            gp: 0.5,
+            g_inc: 0.0,
+            g_r: 0.0,
+            g_x: 1.0,
+            g_jump: 0.0,
             lfo_phase: 0.0,
             noise: SmoothNoise::new(seed_mix(seed, 100 + i as u64)),
         });
@@ -424,7 +447,10 @@ impl Engine {
         });
         let slews: [Slew; PARAM_COUNT] = std::array::from_fn(|i| {
             let id = ParamId::ALL[i];
-            Slew::new(values.plain(id) as f32, slew_coef(id.desc().smoothing_ms, ctrl, fs))
+            Slew::new(
+                values.plain(id) as f32,
+                slew_coef(id.desc().smoothing_ms, ctrl, fs),
+            )
         });
         let pre_cap = (MAX_PREDELAY_S * fs) as usize + 16;
         let ramp = |v: f32| Ramp::new(v, ctrl as u32);
@@ -455,10 +481,8 @@ impl Engine {
             ap_g: ramp(0.0),
             xfade: 1.0,
             xfade_inc: 1.0 / (XFADE_S * fs),
-            grav_phase: 0.0,
-            grav_inc: 0.0,
-            grav_s: ramp(0.0),
-            grav_s_max,
+            grav_r_max,
+            grav_x_inc: 1.0 / (GRAVITY_XFADE_S * fs),
             rot_c: [1.0; 8],
             rot_s: [0.0; 8],
             rot_c_inc: [0.0; 8],
@@ -479,6 +503,7 @@ impl Engine {
             res_active: false,
             res_drive: 1.0,
             alpha_r: ramp(0.0),
+            res_tap: ramp(0.0),
             alpha_e: ramp(0.0),
             fold_k: 0.5,
             pan_a: ramp(1.0),
@@ -519,7 +544,11 @@ impl Engine {
 
     /// Bytes of audio memory preallocated by this instance.
     pub fn memory_bytes(&self) -> usize {
-        let lines: usize = self.lines.iter().map(|l| l.ring.bytes() + l.ap.bytes()).sum();
+        let lines: usize = self
+            .lines
+            .iter()
+            .map(|l| l.ring.bytes() + l.ap.bytes())
+            .sum();
         let diff: usize = self.diff.iter().flatten().map(|a| a.bytes()).sum();
         let pitch: usize = self.pitch.iter().map(|p| p.bytes()).sum();
         lines
@@ -564,14 +593,22 @@ impl Engine {
             self.spectral.release();
         }
         self.freeze_mix = if freeze_on { 1.0 } else { 0.0 };
-        let byp = if self.values.get(ParamId::Bypass) >= 0.5 { 1.0 } else { 0.0 };
+        let byp = if self.values.get(ParamId::Bypass) >= 0.5 {
+            1.0
+        } else {
+            0.0
+        };
         self.bypass.snap(byp);
         self.send.snap(1.0 - byp);
-        self.grav_phase = 0.0;
         self.motion_phase = 0.0;
         self.rot_phase = [0.0; 8];
         for (i, l) in self.lines.iter_mut().enumerate() {
             l.lfo_phase = (i as f32 * 0.618_034).fract();
+            // Mid sweep: zero offset, so an idle Gravity leaves the tank's
+            // delays exactly at their nominal lengths.
+            l.gp = 0.5;
+            l.g_x = 1.0;
+            l.g_jump = 0.0;
         }
         // Establish every coefficient and snap every ramp so the first
         // sample after a reset already runs at settled values.
@@ -639,7 +676,9 @@ impl Engine {
     /// clamped; stepped values are rounded. A Freeze rising edge requests a
     /// capture; repeating the same value does nothing.
     pub fn set_param(&mut self, id: ParamId, normalized: f64) {
-        let Some(n) = id.desc().sanitize(normalized) else { return };
+        let Some(n) = id.desc().sanitize(normalized) else {
+            return;
+        };
         let old = self.values.get(id);
         if n == old {
             return;
@@ -721,11 +760,20 @@ impl Engine {
         }
         let v = &self.values;
         let pr = &MODES[self.mode];
-        let tilt = pr.tilt_low.max(pr.tilt_low_mid).max(pr.tilt_high_mid).max(pr.tilt_high);
-        let band = [ParamId::BandLow, ParamId::BandLowMid, ParamId::BandHighMid, ParamId::BandHigh]
-            .iter()
-            .map(|b| v.plain(*b) as f32 / 100.0)
-            .fold(0.03f32, f32::max);
+        let tilt = pr
+            .tilt_low
+            .max(pr.tilt_low_mid)
+            .max(pr.tilt_high_mid)
+            .max(pr.tilt_high);
+        let band = [
+            ParamId::BandLow,
+            ParamId::BandLowMid,
+            ParamId::BandHighMid,
+            ParamId::BandHigh,
+        ]
+        .iter()
+        .map(|b| v.plain(*b) as f32 / 100.0)
+        .fold(0.03f32, f32::max);
         let t60 = v.plain(ParamId::Decay) as f32 * pr.decay_scale * (band * tilt).clamp(0.03, 1.5);
         let smear = smear_seconds(v.plain(ParamId::Blur) as f32 / 100.0, pr.smear_scale);
         let secs = v.plain(ParamId::Predelay) as f32 * 0.001 + t60 * 1.5 + smear * 7.0 + 2.0;
@@ -735,7 +783,8 @@ impl Engine {
     /// `true` once the output and the tank have been silent for a while and
     /// Freeze is off: the host may stop calling `process`.
     pub fn is_quiet(&self) -> bool {
-        self.freeze_status() == FreezeStatus::Live && self.quiet_run > (4 * self.spectral.frame()) as u64
+        self.freeze_status() == FreezeStatus::Live
+            && self.quiet_run > (4 * self.spectral.frame()) as u64
     }
 
     /// Returns the measurements gathered since the previous call and starts
@@ -796,8 +845,13 @@ impl Engine {
         let mut targets = [0.0f64; LINES];
         let mut jump = 0.0f64;
         for (i, t) in targets.iter_mut().enumerate() {
-            let scale = if i < 8 { target_pr.size_a } else { target_pr.size_b };
-            *t = ((BASE_MS[i] * 0.001 * fs * size_target * scale) as f64).clamp(32.0, max_line * 0.985);
+            let scale = if i < 8 {
+                target_pr.size_a
+            } else {
+                target_pr.size_b
+            };
+            *t = ((BASE_MS[i] * 0.001 * fs * size_target * scale) as f64)
+                .clamp(32.0, max_line * 0.985);
             let cur = self.lines[i].base;
             jump = jump.max((*t - cur).abs() / cur.max(1.0));
         }
@@ -821,13 +875,23 @@ impl Engine {
             }
             moving = true;
         }
-        let ent_mod = entropy * 0.0008;
+        // Motion is specified as a peak pitch deviation (cents), so it is
+        // equally audible on short and long lines and at any LFO rate; the
+        // excursion is capped at 3 % of the line so very slow LFOs stay small.
+        let cents_to_speed = std::f32::consts::LN_2 / 1200.0;
+        let lfo_speed = pr.mod_depth * evo * 6.0 * cents_to_speed;
+        let noise_speed = (pr.mod_depth * chaos * 8.0 + entropy * 4.0) * cents_to_speed;
         for (i, l) in self.lines.iter_mut().enumerate() {
-            l.lfo_phase = (l.lfo_phase + rate * (1.0 + 0.11 * i as f32) * dt).fract();
+            let lfo_rate = rate * pr.mod_rate * (1.0 + 0.11 * i as f32);
+            l.lfo_phase = (l.lfo_phase + lfo_rate * dt).fract();
             let ph = TAU * l.lfo_phase;
             let lfo = (ph + pr.mod_asym * 0.8 * ph.sin()).sin();
-            let n = l.noise.next(rate * 4.0 * (1.0 + 0.07 * i as f32) * dt);
-            let m = pr.mod_depth * (evo * 0.0012 * lfo + chaos * 0.0018 * n) + ent_mod * n;
+            let seg_rate = rate * 4.0 * (1.0 + 0.07 * i as f32);
+            let n = l.noise.next(seg_rate * dt);
+            let cap = 0.03 * l.base as f32;
+            let lfo_amp = (lfo_speed * fs / (TAU * lfo_rate.max(1.0e-3))).min(cap);
+            let noise_amp = (noise_speed * fs / (4.0 * seg_rate.max(1.0e-3))).min(cap);
+            let m = (lfo_amp * lfo + noise_amp * n) / l.base as f32;
             let want = (l.base * (1.0 + m as f64)).clamp(16.0, max_line);
             if snap || started {
                 l.d = want;
@@ -835,21 +899,38 @@ impl Engine {
             } else {
                 l.d_inc = ((want - l.d) / ctrl as f64).clamp(-MAX_DELAY_SLEW, MAX_DELAY_SLEW);
             }
-            l.sweep_frac = (0.4 * l.base as f32 / self.grav_s_max).min(1.0);
+        }
+
+        // ---- Gravity -------------------------------------------------------
+        // One read head per line sweeps slowly across a fixed range, which
+        // shifts the pitch of everything passing through by the same small
+        // ratio on every traversal. When a head reaches the end of its range
+        // it crossfades to the other end. The ranges differ per line so the
+        // wraps never line up.
+        let gravity = (self.sv(ParamId::Gravity) * 0.01 + pr.gravity_bias).clamp(-1.0, 1.0);
+        for (i, l) in self.lines.iter_mut().enumerate() {
+            let spread = 0.75 + 0.5 * (i as f32 * 0.618_034).fract();
+            l.g_r = (self.grav_r_max * spread).min(0.4 * l.base as f32);
+            l.g_inc = gravity as f64 * GRAVITY_SPEED / (2.0 * l.g_r.max(1.0) as f64);
         }
 
         // ---- Loop gains --------------------------------------------------
         if moving {
             let t60 = (self.sv(ParamId::Decay) * pr.decay_scale).max(0.05);
             let tilt = [pr.tilt_low, pr.tilt_low_mid, pr.tilt_high_mid, pr.tilt_high];
-            let ids = [ParamId::BandLow, ParamId::BandLowMid, ParamId::BandHighMid, ParamId::BandHigh];
+            let ids = [
+                ParamId::BandLow,
+                ParamId::BandLowMid,
+                ParamId::BandHighMid,
+                ParamId::BandHigh,
+            ];
             let ent = [1.0, 1.0, 1.0 - 0.4 * entropy, 1.0 - 0.75 * entropy];
             let mut rel = [0.0f32; 4];
             for b in 0..4 {
                 rel[b] = (self.sv(ids[b]) * 0.01 * tilt[b] * ent[b]).clamp(0.03, 1.5);
             }
             for l in self.lines.iter_mut() {
-                let len = l.base as f32 + l.ap.delay() as f32;
+                let len = l.base as f32 + l.ap.delay() as f32 + l.g_r * (1.0 - 2.0 * l.gp as f32);
                 let k = -6.907_755 * len / (t60 * fs);
                 let g = [
                     (k / rel[0]).exp().min(0.99995),
@@ -859,21 +940,34 @@ impl Engine {
                 ];
                 l.gains = BandGains::from_band_gains(g, &self.band_coefs);
             }
-            self.low_coefs = SvfCoefs::new(self.sv(ParamId::LowCut), 0.7071, fs);
-            self.high_coefs = SvfCoefs::new(self.sv(ParamId::HighCut), 0.7071, fs);
+            self.low_coefs = SvfCoefs::new(
+                self.sv(ParamId::LowCut),
+                std::f32::consts::FRAC_1_SQRT_2,
+                fs,
+            );
+            self.high_coefs = SvfCoefs::new(
+                self.sv(ParamId::HighCut),
+                std::f32::consts::FRAC_1_SQRT_2,
+                fs,
+            );
         }
 
         // ---- Diffusion, dispersion, rotation ------------------------------
-        let diff_g = (self.sv(ParamId::Diffusion) * 0.01 * 0.7 * pr.diffusion_scale).clamp(0.0, 0.75);
-        let ap_g = ((0.25 + 0.45 * density) * (0.4 + 0.6 * pr.dispersion) + 0.1 * entropy).clamp(0.0, 0.72);
+        let diff_g =
+            (self.sv(ParamId::Diffusion) * 0.01 * 0.7 * pr.diffusion_scale).clamp(0.0, 0.75);
+        let ap_g = ((0.25 + 0.45 * density) * (0.4 + 0.6 * pr.dispersion) + 0.1 * entropy)
+            .clamp(0.0, 0.72);
         let coupling = self.sv(ParamId::Coupling) * 0.01 * pr.coupling_scale;
         for k in 0..8 {
-            self.rot_phase[k] =
-                (self.rot_phase[k] + rate * pr.rotation_rate * (0.37 + 0.09 * k as f32) * (0.25 + evo) * dt).fract();
+            self.rot_phase[k] = (self.rot_phase[k]
+                + rate * pr.rotation_rate * (0.37 + 0.09 * k as f32) * (0.25 + evo) * dt)
+                .fract();
             let n = self.rot_noise[k].next(rate * 2.0 * (1.0 + 0.13 * k as f32) * dt);
             let theta = (coupling
                 * FRAC_PI_4
-                * (1.0 + pr.rotation_depth * evo * (TAU * self.rot_phase[k]).sin() + 0.6 * chaos * n))
+                * (1.0
+                    + pr.rotation_depth * evo * (TAU * self.rot_phase[k]).sin()
+                    + 0.6 * chaos * n))
                 .clamp(0.0, FRAC_PI_2);
             let (s, c) = theta.sin_cos();
             if snap {
@@ -886,15 +980,6 @@ impl Engine {
                 self.rot_s_inc[k] = (s - self.rot_s[k]) / ctrl as f32;
             }
         }
-
-        // ---- Gravity -------------------------------------------------------
-        let gravity = (self.sv(ParamId::Gravity) * 0.01 + pr.gravity_bias).clamp(-1.0, 1.0);
-        let grav_s = gravity.abs() * self.grav_s_max;
-        self.grav_inc = if gravity == 0.0 {
-            0.0
-        } else {
-            gravity.signum() as f64 * GRAVITY_SPEED / (2.0 * self.grav_s_max as f64)
-        };
 
         // ---- Pitch ---------------------------------------------------------
         let shimmer = self.sv(ParamId::Shimmer) * 0.01;
@@ -918,7 +1003,8 @@ impl Engine {
         }
         self.grain_ctl = GrainCtl {
             rate_hz: if activity > 0.0 {
-                ((2.0 + 78.0 * density * density) * pr.grain_rate * (0.35 + 0.65 * activity)).min(MAX_RATE_HZ)
+                ((2.0 + 78.0 * density * density) * pr.grain_rate * (0.35 + 0.65 * activity))
+                    .min(MAX_RATE_HZ)
             } else {
                 0.0
             },
@@ -954,6 +1040,7 @@ impl Engine {
             self.res.clear();
         }
         let alpha_r = resonance * RES_BUDGET;
+        let res_tap = resonance * RES_TAP_GAIN * pr.res_tap;
 
         // ---- Entropy -------------------------------------------------------
         self.fold_k = 0.5 + 3.0 * entropy;
@@ -963,7 +1050,12 @@ impl Engine {
         if moving {
             let tau = smear_seconds(blur, pr.smear_scale);
             let hop = self.spectral.hop() as f32;
-            let ids = [ParamId::BandLow, ParamId::BandLowMid, ParamId::BandHighMid, ParamId::BandHigh];
+            let ids = [
+                ParamId::BandLow,
+                ParamId::BandLowMid,
+                ParamId::BandHighMid,
+                ParamId::BandHigh,
+            ];
             for b in 0..4 {
                 let rel = (self.sv(ids[b]) * 0.01).clamp(0.1, 1.0);
                 self.spec_ctl.retain[b] = (-hop / (tau * rel * fs)).exp();
@@ -972,7 +1064,11 @@ impl Engine {
         }
         let freeze_on = self.spectral.state() != FreezeState::Live;
         let fstep = dt / FREEZE_FADE_S;
-        self.freeze_mix = if freeze_on { (self.freeze_mix + fstep).min(1.0) } else { (self.freeze_mix - fstep).max(0.0) };
+        self.freeze_mix = if freeze_on {
+            (self.freeze_mix + fstep).min(1.0)
+        } else {
+            (self.freeze_mix - fstep).max(0.0)
+        };
         if snap {
             self.freeze_mix = if freeze_on { 1.0 } else { 0.0 };
         }
@@ -988,7 +1084,8 @@ impl Engine {
 
         // ---- Output stage ----------------------------------------------------
         self.motion_phase = (self.motion_phase + rate * 0.33 * dt).fract();
-        let motion = 1.0 - pr.stereo_motion * (0.3 + 0.7 * evo) * (0.5 - 0.5 * (TAU * self.motion_phase).cos());
+        let motion = 1.0
+            - pr.stereo_motion * (0.3 + 0.7 * evo) * (0.5 - 0.5 * (TAU * self.motion_phase).cos());
         let width = (self.sv(ParamId::Width) * 0.01 * pr.width_scale * motion).clamp(0.0, 2.0);
         let phi = FRAC_PI_4 * (1.0 - pr.tank_pan.clamp(0.0, 1.0));
         let (pan_b, pan_a) = phi.sin_cos();
@@ -1017,11 +1114,11 @@ impl Engine {
         };
         set(&mut self.diff_g, diff_g);
         set(&mut self.ap_g, ap_g);
-        set(&mut self.grav_s, grav_s);
         set(&mut self.alpha_p, alpha_p);
         set(&mut self.alpha_g, alpha_g);
         set(&mut self.grain_tap, grain_tap);
         set(&mut self.alpha_r, alpha_r);
+        set(&mut self.res_tap, res_tap);
         set(&mut self.alpha_e, entropy);
         set(&mut self.tank_g, tank_g);
         set(&mut self.spec_g, spec_g);
@@ -1034,20 +1131,18 @@ impl Engine {
         set(&mut self.pre_d, pre_d);
     }
 
-    /// Reads one line through the gravity dual-head sweep.
+    /// Reads one line at nominal delay `d` through its gravity read head.
     #[inline]
-    fn read_line(line: &Line, d: f64, s: f32, p1: f32, hann: &HannTable) -> f32 {
-        if s <= 0.0 {
-            return line.ring.read_cubic(d);
+    fn read_line(line: &Line, d: f64) -> f32 {
+        let r = line.g_r as f64;
+        let off = r * (1.0 - 2.0 * line.gp);
+        let y = line.ring.read_cubic(d + off);
+        if line.g_x < 1.0 {
+            let old = line.ring.read_cubic(d + off + line.g_jump as f64 * r);
+            old + (y - old) * line.g_x
+        } else {
+            y
         }
-        let si = (s * line.sweep_frac) as f64;
-        let mut p2 = p1 + 0.5;
-        if p2 >= 1.0 {
-            p2 -= 1.0;
-        }
-        let a = line.ring.read_cubic(d + si * (1.0 - 2.0 * p1 as f64));
-        let b = line.ring.read_cubic(d + si * (1.0 - 2.0 * p2 as f64));
-        a * hann.get(p1) + b * hann.get(p2)
     }
 
     /// Processes audio in place. `left` and `right` must have equal length.
@@ -1056,7 +1151,7 @@ impl Engine {
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         let n = left.len().min(right.len());
         for i in 0..n {
-            if self.counter % self.ctrl as u64 == 0 {
+            if self.counter.is_multiple_of(self.ctrl as u64) {
                 self.control_tick(false);
             }
             self.counter += 1;
@@ -1086,23 +1181,31 @@ impl Engine {
         }
 
         // ---- Read all lines --------------------------------------------------
-        let grav_s = self.grav_s.next();
-        self.grav_phase += self.grav_inc;
-        self.grav_phase -= self.grav_phase.floor();
-        let gp = self.grav_phase as f32;
         let ap_g = self.ap_g.next();
         let in_transition = self.xfade < 1.0;
         let xf = self.xfade;
         let mut u = [0.0f32; LINES];
+        let gx_inc = self.grav_x_inc;
         for (i, line) in self.lines.iter_mut().enumerate() {
-            let mut p1 = gp + i as f32 * (1.0 / LINES as f32);
-            if p1 >= 1.0 {
-                p1 -= 1.0;
-            }
-            let mut y = Self::read_line(line, line.d, grav_s, p1, &self.hann);
+            let mut y = Self::read_line(line, line.d);
             if in_transition {
-                let old = Self::read_line(line, line.d_old, grav_s, p1, &self.hann);
+                let old = Self::read_line(line, line.d_old);
                 y = old + (y - old) * xf;
+            }
+            if line.g_inc != 0.0 {
+                line.gp += line.g_inc;
+                if line.gp >= 1.0 {
+                    line.gp -= 1.0;
+                    line.g_jump = -2.0;
+                    line.g_x = 0.0;
+                } else if line.gp < 0.0 {
+                    line.gp += 1.0;
+                    line.g_jump = 2.0;
+                    line.g_x = 0.0;
+                }
+            }
+            if line.g_x < 1.0 {
+                line.g_x = (line.g_x + gx_inc).min(1.0);
             }
             line.d += line.d_inc;
             y = line.ap.process(y, ap_g);
@@ -1161,7 +1264,12 @@ impl Engine {
 
         let alpha_g = self.alpha_g.next();
         let grain_tap = self.grain_tap.next();
-        let g = self.grains.process(u[GRAIN_SRC[0]], u[GRAIN_SRC[1]], &self.grain_ctl, &self.hann);
+        let g = self.grains.process(
+            u[GRAIN_SRC[0]],
+            u[GRAIN_SRC[1]],
+            &self.grain_ctl,
+            &self.hann,
+        );
         if alpha_g > 0.0 {
             for (k, &i) in GRAIN_LINES.iter().enumerate() {
                 u[i] += alpha_g * (g.bus[k] - u[i]);
@@ -1171,12 +1279,20 @@ impl Engine {
         wr += grain_tap * g.tap_r;
 
         let alpha_r = self.alpha_r.next();
+        let res_tap = self.res_tap.next();
         if self.res_active {
+            let mut ring = [0.0f32; 4];
             for (k, &i) in RES_LINES.iter().enumerate() {
                 let t = u[i];
                 let y = self.res.process(k, soft(t, self.res_drive), &self.res_ctl);
                 u[i] = t + alpha_r * (y - t);
+                ring[k] = y;
             }
+            // The ringing partials are also tapped straight to the wet
+            // output (outside the loop), so the tuning is heard at once
+            // instead of emerging over seconds.
+            wl += res_tap * (ring[0] + ring[3]);
+            wr += res_tap * (ring[1] + ring[2]);
         }
 
         let alpha_e = self.alpha_e.next();
@@ -1326,18 +1442,45 @@ mod tests {
     #[test]
     fn rejects_unsupported_specs() {
         let v = ParamValues::default();
-        for sr in [0.0, 8000.0, 22_049.0, 384_001.0, f64::NAN, f64::INFINITY, -48_000.0] {
+        for sr in [
+            0.0,
+            8000.0,
+            22_049.0,
+            384_001.0,
+            f64::NAN,
+            f64::INFINITY,
+            -48_000.0,
+        ] {
             assert!(matches!(
-                Engine::new(PrepareSpec { sample_rate: sr, max_block: 256 }, &v),
+                Engine::new(
+                    PrepareSpec {
+                        sample_rate: sr,
+                        max_block: 256
+                    },
+                    &v
+                ),
                 Err(PrepareError::UnsupportedSampleRate(_))
             ));
         }
         for mb in [0usize, MAX_BLOCK + 1] {
             assert!(matches!(
-                Engine::new(PrepareSpec { sample_rate: 48_000.0, max_block: mb }, &v),
+                Engine::new(
+                    PrepareSpec {
+                        sample_rate: 48_000.0,
+                        max_block: mb
+                    },
+                    &v
+                ),
                 Err(PrepareError::UnsupportedBlockSize(_))
             ));
         }
-        assert!(Engine::new(PrepareSpec { sample_rate: 44_100.0, max_block: 1 }, &v).is_ok());
+        assert!(Engine::new(
+            PrepareSpec {
+                sample_rate: 44_100.0,
+                max_block: 1
+            },
+            &v
+        )
+        .is_ok());
     }
 }

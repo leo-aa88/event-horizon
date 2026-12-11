@@ -49,7 +49,12 @@ impl SmoothNoise {
         let mut rng = Rng::new(seed);
         let a = rng.bipolar();
         let b = rng.bipolar();
-        SmoothNoise { a, b, phase: 0.0, rng }
+        SmoothNoise {
+            a,
+            b,
+            phase: 0.0,
+            rng,
+        }
     }
 
     /// Replaces the generator for future segments; the current segment keeps
@@ -84,7 +89,13 @@ pub struct Ramp {
 
 impl Ramp {
     pub fn new(value: f32, len_samples: u32) -> Self {
-        Ramp { cur: value, target: value, step: 0.0, left: 0, len: len_samples.max(1) }
+        Ramp {
+            cur: value,
+            target: value,
+            step: 0.0,
+            left: 0,
+            len: len_samples.max(1),
+        }
     }
 
     #[inline]
@@ -146,7 +157,11 @@ pub struct Slew {
 impl Slew {
     /// `coef` is the per-tick blend factor in `(0, 1]`.
     pub fn new(value: f32, coef: f32) -> Self {
-        Slew { cur: value, target: value, coef: coef.clamp(1e-6, 1.0) }
+        Slew {
+            cur: value,
+            target: value,
+            coef: coef.clamp(1e-6, 1.0),
+        }
     }
 
     #[inline]

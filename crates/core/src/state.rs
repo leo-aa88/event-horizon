@@ -91,12 +91,19 @@ pub enum StateError {
 impl fmt::Display for StateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            StateError::TooLarge(n) => write!(f, "document is {n} bytes; the limit is {MAX_STATE_BYTES}"),
+            StateError::TooLarge(n) => {
+                write!(f, "document is {n} bytes; the limit is {MAX_STATE_BYTES}")
+            }
             StateError::Malformed(e) => write!(f, "not a valid document: {e}"),
-            StateError::WrongFormat => write!(f, "not an Event Horizon document of the expected type"),
+            StateError::WrongFormat => {
+                write!(f, "not an Event Horizon document of the expected type")
+            }
             StateError::WrongPlugin => write!(f, "document belongs to a different plugin"),
             StateError::UnsupportedVersion => {
-                write!(f, "unsupported document version (this build reads version {STATE_VERSION})")
+                write!(
+                    f,
+                    "unsupported document version (this build reads version {STATE_VERSION})"
+                )
             }
             StateError::BadField(name) => write!(f, "field `{name}` has the wrong type or value"),
         }
@@ -247,7 +254,9 @@ fn uint(v: &J, name: &str, max: f64) -> Result<u32, StateError> {
 /// known keys take their default, known keys must be finite numbers and are
 /// clamped/rounded by the descriptor.
 fn params_from(v: &J, name: &str) -> Result<ParamValues, StateError> {
-    let J::Obj(map) = v else { return Err(bad(name)) };
+    let J::Obj(map) = v else {
+        return Err(bad(name));
+    };
     let mut out = ParamValues::default();
     for (key, value) in map {
         if let Some(id) = ParamId::from_key(key) {
@@ -273,10 +282,14 @@ impl PluginState {
             st.params = params_from(p, "params")?;
         }
         if let Some(l) = doc.get("locks") {
-            let J::Arr(items) = l else { return Err(bad("locks")) };
+            let J::Arr(items) = l else {
+                return Err(bad("locks"));
+            };
             st.locks = [false; PARAM_COUNT];
             for item in items {
-                let J::Str(key) = item else { return Err(bad("locks")) };
+                let J::Str(key) = item else {
+                    return Err(bad("locks"));
+                };
                 if let Some(id) = ParamId::from_key(key) {
                     st.locks[id.index()] = true;
                 }
@@ -307,7 +320,9 @@ impl PluginState {
                 st.xy.1 = num(v, "morph.y")?.clamp(0.0, 1.0);
             }
             if let Some(c) = m.get("corners") {
-                let J::Arr(items) = c else { return Err(bad("morph.corners")) };
+                let J::Arr(items) = c else {
+                    return Err(bad("morph.corners"));
+                };
                 if items.len() != CORNERS {
                     return Err(bad("morph.corners"));
                 }
@@ -325,7 +340,9 @@ impl PluginState {
                 return Err(bad("ui"));
             }
             if let Some(v) = u.get("advanced") {
-                let J::Bool(b) = v else { return Err(bad("ui.advanced")) };
+                let J::Bool(b) = v else {
+                    return Err(bad("ui.advanced"));
+                };
                 st.advanced = *b;
             }
         }
@@ -333,9 +350,16 @@ impl PluginState {
     }
 
     fn to_value(&self) -> Value {
-        let locks: Vec<&str> = DESCRIPTORS.iter().filter(|d| self.locks[d.id.index()]).map(|d| d.key).collect();
-        let corners: Vec<Value> =
-            self.corners.iter().map(|c| c.as_ref().map(params_to).unwrap_or(Value::Null)).collect();
+        let locks: Vec<&str> = DESCRIPTORS
+            .iter()
+            .filter(|d| self.locks[d.id.index()])
+            .map(|d| d.key)
+            .collect();
+        let corners: Vec<Value> = self
+            .corners
+            .iter()
+            .map(|c| c.as_ref().map(params_to).unwrap_or(Value::Null))
+            .collect();
         json!({
             "format": STATE_FORMAT,
             "plugin": CLAP_ID,
@@ -415,7 +439,12 @@ impl Preset {
             return Err(bad("state"));
         }
         check_header(state_doc, STATE_FORMAT)?;
-        Ok(Preset { name, description, author, state: PluginState::from_doc(state_doc)? })
+        Ok(Preset {
+            name,
+            description,
+            author,
+            state: PluginState::from_doc(state_doc)?,
+        })
     }
 }
 
@@ -441,7 +470,8 @@ mod tests {
     }
 
     fn doc(body: &str) -> Vec<u8> {
-        format!(r#"{{"format":"{STATE_FORMAT}","plugin":"{CLAP_ID}","version":1{body}}}"#).into_bytes()
+        format!(r#"{{"format":"{STATE_FORMAT}","plugin":"{CLAP_ID}","version":1{body}}}"#)
+            .into_bytes()
     }
 
     #[test]
@@ -466,13 +496,19 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(s.params.get(ParamId::Decay), 0.25);
-        assert_eq!(s.params.get(ParamId::Size), ParamValues::default().get(ParamId::Size));
+        assert_eq!(
+            s.params.get(ParamId::Size),
+            ParamValues::default().get(ParamId::Size)
+        );
         assert_eq!(s.locks, default_locks());
     }
 
     #[test]
     fn out_of_range_values_are_clamped_and_stepped_values_rounded() {
-        let s = PluginState::from_bytes(&doc(r#","params":{"decay":7.5,"mix":-3,"mode":0.52,"freeze":0.9}"#)).unwrap();
+        let s = PluginState::from_bytes(&doc(
+            r#","params":{"decay":7.5,"mix":-3,"mode":0.52,"freeze":0.9}"#,
+        ))
+        .unwrap();
         assert_eq!(s.params.get(ParamId::Decay), 1.0);
         assert_eq!(s.params.get(ParamId::Mix), 0.0);
         assert_eq!(s.params.plain(ParamId::Mode), 5.0);
@@ -484,24 +520,54 @@ mod tests {
         let ok = PluginState::default().to_bytes();
         let text = String::from_utf8(ok).unwrap();
         let cases = [
-            (text.replace(STATE_FORMAT, PRESET_FORMAT), StateError::WrongFormat),
-            (text.replace(CLAP_ID, "com.example.other"), StateError::WrongPlugin),
-            (text.replace("\"version\": 1", "\"version\": 2"), StateError::UnsupportedVersion),
-            (text.replace("\"version\": 1", "\"version\": 0"), StateError::UnsupportedVersion),
-            (text.replace("\"version\": 1", "\"version\": \"1\""), StateError::UnsupportedVersion),
-            (text.replace("\"version\": 1", "\"version\": 1.5"), StateError::UnsupportedVersion),
+            (
+                text.replace(STATE_FORMAT, PRESET_FORMAT),
+                StateError::WrongFormat,
+            ),
+            (
+                text.replace(CLAP_ID, "com.example.other"),
+                StateError::WrongPlugin,
+            ),
+            (
+                text.replace("\"version\": 1", "\"version\": 2"),
+                StateError::UnsupportedVersion,
+            ),
+            (
+                text.replace("\"version\": 1", "\"version\": 0"),
+                StateError::UnsupportedVersion,
+            ),
+            (
+                text.replace("\"version\": 1", "\"version\": \"1\""),
+                StateError::UnsupportedVersion,
+            ),
+            (
+                text.replace("\"version\": 1", "\"version\": 1.5"),
+                StateError::UnsupportedVersion,
+            ),
         ];
         for (t, want) in cases {
-            assert_eq!(PluginState::from_bytes(t.as_bytes()).unwrap_err(), want, "{t}");
+            assert_eq!(
+                PluginState::from_bytes(t.as_bytes()).unwrap_err(),
+                want,
+                "{t}"
+            );
         }
-        assert_eq!(PluginState::from_bytes(br#"{"plugin":"x","version":1}"#).unwrap_err(), StateError::WrongFormat);
         assert_eq!(
-            PluginState::from_bytes(format!(r#"{{"format":"{STATE_FORMAT}","version":1}}"#).as_bytes()).unwrap_err(),
+            PluginState::from_bytes(br#"{"plugin":"x","version":1}"#).unwrap_err(),
+            StateError::WrongFormat
+        );
+        assert_eq!(
+            PluginState::from_bytes(
+                format!(r#"{{"format":"{STATE_FORMAT}","version":1}}"#).as_bytes()
+            )
+            .unwrap_err(),
             StateError::WrongPlugin
         );
         assert_eq!(
-            PluginState::from_bytes(format!(r#"{{"format":"{STATE_FORMAT}","plugin":"{CLAP_ID}"}}"#).as_bytes())
-                .unwrap_err(),
+            PluginState::from_bytes(
+                format!(r#"{{"format":"{STATE_FORMAT}","plugin":"{CLAP_ID}"}}"#).as_bytes()
+            )
+            .unwrap_err(),
             StateError::UnsupportedVersion
         );
     }
@@ -563,7 +629,10 @@ mod tests {
         ];
         for b in bad_fields {
             assert!(
-                matches!(PluginState::from_bytes(&doc(b)), Err(StateError::BadField(_))),
+                matches!(
+                    PluginState::from_bytes(&doc(b)),
+                    Err(StateError::BadField(_))
+                ),
                 "{b} -> {:?}",
                 PluginState::from_bytes(&doc(b))
             );
@@ -574,10 +643,16 @@ mod tests {
     fn size_limit_is_enforced_before_parsing() {
         let mut big = doc(r#","pad":""#);
         big.resize(MAX_STATE_BYTES + 1, b'a');
-        assert_eq!(PluginState::from_bytes(&big).unwrap_err(), StateError::TooLarge(MAX_STATE_BYTES + 1));
+        assert_eq!(
+            PluginState::from_bytes(&big).unwrap_err(),
+            StateError::TooLarge(MAX_STATE_BYTES + 1)
+        );
         // Exactly at the limit is parsed (and here is simply malformed).
         big.truncate(MAX_STATE_BYTES);
-        assert!(matches!(PluginState::from_bytes(&big), Err(StateError::Malformed(_))));
+        assert!(matches!(
+            PluginState::from_bytes(&big),
+            Err(StateError::Malformed(_))
+        ));
     }
 
     #[test]
@@ -591,16 +666,31 @@ mod tests {
         let bytes = p.to_bytes();
         assert_eq!(Preset::from_bytes(&bytes).unwrap(), p);
         // A preset is not a state and a state is not a preset.
-        assert_eq!(PluginState::from_bytes(&bytes).unwrap_err(), StateError::WrongFormat);
-        assert_eq!(Preset::from_bytes(&p.state.to_bytes()).unwrap_err(), StateError::WrongFormat);
+        assert_eq!(
+            PluginState::from_bytes(&bytes).unwrap_err(),
+            StateError::WrongFormat
+        );
+        assert_eq!(
+            Preset::from_bytes(&p.state.to_bytes()).unwrap_err(),
+            StateError::WrongFormat
+        );
 
         let text = String::from_utf8(bytes).unwrap();
         let no_name = text.replace("\"name\": \"Test \u{2728} preset\",", "");
-        assert_eq!(Preset::from_bytes(no_name.as_bytes()).unwrap_err(), StateError::BadField("name".into()));
+        assert_eq!(
+            Preset::from_bytes(no_name.as_bytes()).unwrap_err(),
+            StateError::BadField("name".into())
+        );
         let long = text.replace("Test \u{2728} preset", &"n".repeat(MAX_NAME_CHARS + 1));
-        assert_eq!(Preset::from_bytes(long.as_bytes()).unwrap_err(), StateError::BadField("name".into()));
+        assert_eq!(
+            Preset::from_bytes(long.as_bytes()).unwrap_err(),
+            StateError::BadField("name".into())
+        );
         let inner_wrong = text.replacen(STATE_FORMAT, "something-else", 1);
-        assert_eq!(Preset::from_bytes(inner_wrong.as_bytes()).unwrap_err(), StateError::WrongFormat);
+        assert_eq!(
+            Preset::from_bytes(inner_wrong.as_bytes()).unwrap_err(),
+            StateError::WrongFormat
+        );
     }
 
     #[test]

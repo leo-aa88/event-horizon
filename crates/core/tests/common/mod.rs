@@ -16,12 +16,21 @@ pub fn s(seconds: f32) -> usize {
 }
 
 pub fn engine(values: &ParamValues) -> Engine {
-    Engine::new(PrepareSpec { sample_rate: FS, max_block: 1024 }, values).expect("valid spec")
+    Engine::new(
+        PrepareSpec {
+            sample_rate: FS,
+            max_block: 1024,
+        },
+        values,
+    )
+    .expect("valid spec")
 }
 
 /// Defaults with a fully wet, untrimmed output.
 pub fn wet() -> ParamValues {
-    ParamValues::default().with(P::Mix, 100.0).with(P::Output, 0.0)
+    ParamValues::default()
+        .with(P::Mix, 100.0)
+        .with(P::Output, 0.0)
 }
 
 /// The calibrated stationary linear case: every transform off, flat bands,
@@ -86,12 +95,20 @@ pub fn render(values: &ParamValues, input: &Stereo) -> Stereo {
 }
 
 pub fn ev(at: usize, id: P, plain: f64) -> TimedEvent {
-    TimedEvent { at, id, value: id.desc().to_normalized(plain) }
+    TimedEvent {
+        at,
+        id,
+        value: id.desc().to_normalized(plain),
+    }
 }
 
 /// RMS envelope in consecutive windows of `win` samples (mid channel).
 pub fn envelope(x: &Stereo, win: usize) -> Vec<f32> {
-    let mid: Vec<f32> = x.l.iter().zip(x.r.iter()).map(|(a, b)| 0.5 * (a + b)).collect();
+    let mid: Vec<f32> =
+        x.l.iter()
+            .zip(x.r.iter())
+            .map(|(a, b)| 0.5 * (a + b))
+            .collect();
     mid.chunks(win).map(analysis::rms).collect()
 }
 

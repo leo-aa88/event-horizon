@@ -26,6 +26,12 @@ missing_debug_implementations = "allow"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+# Style lints that fight index-heavy DSP and measurement code.
+needless_range_loop = "allow"
+manual_is_multiple_of = "allow"
+manual_range_contains = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
 
 [profile.release]
 opt-level = 3

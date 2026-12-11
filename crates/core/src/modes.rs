@@ -55,6 +55,8 @@ profile! {
     rotation_depth,
     /// Delay modulation depth scale.
     mod_depth,
+    /// Delay LFO rate relative to Motion rate.
+    mod_rate,
     /// Delay LFO shape: 0 sine, 1 strongly skewed.
     mod_asym,
     /// Input diffusion coefficient scale.
@@ -91,6 +93,8 @@ profile! {
     res_alien,
     /// Resonator root offset in octaves.
     res_octave,
+    /// Level of the direct resonator tap in the wet output.
+    res_tap,
     /// Multiplier on Entropy.
     entropy_scale,
     /// Added to the Spectral blend (documented baseline).
@@ -117,6 +121,7 @@ const BASE: ModeProfile = ModeProfile {
     rotation_rate: 1.0,
     rotation_depth: 0.5,
     mod_depth: 1.0,
+    mod_rate: 1.0,
     mod_asym: 0.0,
     diffusion_scale: 1.0,
     dispersion: 0.45,
@@ -135,6 +140,7 @@ const BASE: ModeProfile = ModeProfile {
     warp_scale: 1.0,
     res_alien: 0.0,
     res_octave: 0.0,
+    res_tap: 1.0,
     entropy_scale: 1.0,
     spectral_floor: 0.0,
     smear_scale: 1.0,
@@ -230,6 +236,7 @@ pub static MODES: [ModeProfile; MODE_COUNT] = [
         rotation_rate: 4.0,
         rotation_depth: 1.0,
         mod_depth: 3.0,
+        mod_rate: 6.0,
         mod_asym: 1.0,
         warp_scale: 1.6,
         width_scale: 1.15,

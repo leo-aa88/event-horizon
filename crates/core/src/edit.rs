@@ -118,7 +118,11 @@ pub enum UndoOutcome {
     Empty,
     /// The action was applied; `skipped` parameters were left alone because
     /// their current value no longer matched the entry.
-    Applied { label: String, applied: usize, skipped: usize },
+    Applied {
+        label: String,
+        applied: usize,
+        skipped: usize,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -144,7 +148,12 @@ impl Default for EditModel {
 
 impl EditModel {
     pub fn new(state: PluginState) -> Self {
-        EditModel { state, undo: VecDeque::new(), redo: Vec::new(), gesture: None }
+        EditModel {
+            state,
+            undo: VecDeque::new(),
+            redo: Vec::new(),
+            gesture: None,
+        }
     }
 
     /// The persisted state (parameters as the editor knows them, locks,
@@ -206,7 +215,10 @@ impl EditModel {
                 sink.begin(*id);
             }
         }
-        self.gesture = Some(OpenGesture { label: label.to_owned(), before });
+        self.gesture = Some(OpenGesture {
+            label: label.to_owned(),
+            before,
+        });
     }
 
     /// Sets a parameter inside the open gesture. Ignored for parameters that
@@ -216,7 +228,9 @@ impl EditModel {
         if !g.before.iter().any(|(b, _)| *b == id) {
             return;
         }
-        let Some(n) = id.desc().sanitize(normalized) else { return };
+        let Some(n) = id.desc().sanitize(normalized) else {
+            return;
+        };
         if n != self.state.params.get(id) {
             self.state.params.0[id.index()] = n;
             sink.set(id, n);
@@ -234,7 +248,10 @@ impl EditModel {
                 changes.push((id, before, after));
             }
         }
-        self.push_history(HistoryEntry { label: g.label, changes });
+        self.push_history(HistoryEntry {
+            label: g.label,
+            changes,
+        });
     }
 
     pub fn gesture_open(&self) -> bool {
@@ -242,7 +259,13 @@ impl EditModel {
     }
 
     /// One complete single-parameter edit (click, toggle, typed value).
-    pub fn set_param(&mut self, label: &str, id: ParamId, normalized: f64, sink: &mut dyn ParamSink) {
+    pub fn set_param(
+        &mut self,
+        label: &str,
+        id: ParamId,
+        normalized: f64,
+        sink: &mut dyn ParamSink,
+    ) {
         self.begin_gesture(label, &[id], sink);
         self.gesture_set(id, normalized, sink);
         self.end_gesture(sink);
@@ -250,7 +273,13 @@ impl EditModel {
 
     /// Applies `target` to every parameter accepted by `include` as one
     /// action: one gesture per changed parameter, one undo entry.
-    fn apply_set(&mut self, label: &str, target: &ParamValues, include: impl Fn(ParamId) -> bool, sink: &mut dyn ParamSink) -> usize {
+    fn apply_set(
+        &mut self,
+        label: &str,
+        target: &ParamValues,
+        include: impl Fn(ParamId) -> bool,
+        sink: &mut dyn ParamSink,
+    ) -> usize {
         if self.gesture.is_some() {
             self.end_gesture(sink);
         }
@@ -259,7 +288,9 @@ impl EditModel {
             if !include(id) {
                 continue;
             }
-            let Some(n) = id.desc().sanitize(target.get(id)) else { continue };
+            let Some(n) = id.desc().sanitize(target.get(id)) else {
+                continue;
+            };
             let before = self.state.params.get(id);
             if n != before {
                 sink.begin(id);
@@ -270,7 +301,10 @@ impl EditModel {
             }
         }
         let n = changes.len();
-        self.push_history(HistoryEntry { label: label.to_owned(), changes });
+        self.push_history(HistoryEntry {
+            label: label.to_owned(),
+            changes,
+        });
         n
     }
 
@@ -281,7 +315,12 @@ impl EditModel {
     /// capture on their own). Returns the number of parameters changed.
     pub fn load_factory(&mut self, preset: &FactoryPreset, sink: &mut dyn ParamSink) -> usize {
         let v = preset.values();
-        self.apply_set(&format!("Preset: {}", preset.name), &v, |id| id != ParamId::Bypass, sink)
+        self.apply_set(
+            &format!("Preset: {}", preset.name),
+            &v,
+            |id| id != ParamId::Bypass,
+            sink,
+        )
     }
 
     /// Applies an imported preset: parameters as one undoable action (Bypass
@@ -290,7 +329,12 @@ impl EditModel {
     pub fn load_preset(&mut self, preset: &Preset, sink: &mut dyn ParamSink) -> usize {
         let mut v = preset.state.params;
         v.set_plain(ParamId::Freeze, 0.0);
-        let n = self.apply_set(&format!("Preset: {}", preset.name), &v, |id| id != ParamId::Bypass, sink);
+        let n = self.apply_set(
+            &format!("Preset: {}", preset.name),
+            &v,
+            |id| id != ParamId::Bypass,
+            sink,
+        );
         self.state.locks = preset.state.locks;
         self.state.corners = preset.state.corners;
         self.state.xy = preset.state.xy;
@@ -305,7 +349,12 @@ impl EditModel {
         let mut state = self.state.clone();
         state.params.set_plain(ParamId::Freeze, 0.0);
         state.params.set_plain(ParamId::Bypass, 0.0);
-        Preset { name: name.to_owned(), description: description.to_owned(), author: author.to_owned(), state }
+        Preset {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            author: author.to_owned(),
+            state,
+        }
     }
 
     // ---- Locks ---------------------------------------------------------------
@@ -343,7 +392,9 @@ impl EditModel {
         if intensity <= 0.0 {
             return out;
         }
-        let mut rng = Rng::new(((self.state.mutation_seed as u64) << 32) | self.state.mutation_counter as u64);
+        let mut rng = Rng::new(
+            ((self.state.mutation_seed as u64) << 32) | self.state.mutation_counter as u64,
+        );
         // Low intensity nudges, high intensity explores: the reach grows
         // faster than linearly.
         let reach = 0.5 * intensity.powf(1.5);
@@ -422,7 +473,11 @@ impl EditModel {
     }
 
     pub fn corner_assigned(&self, index: usize) -> bool {
-        self.state.corners.get(index).map(|c| c.is_some()).unwrap_or(false)
+        self.state
+            .corners
+            .get(index)
+            .map(|c| c.is_some())
+            .unwrap_or(false)
     }
 
     /// The pad works only when all four corners hold a snapshot; an empty
@@ -433,8 +488,16 @@ impl EditModel {
 
     /// Bilinear weights of corners A (0,0), B (1,0), C (0,1), D (1,1).
     pub fn morph_weights(x: f64, y: f64) -> [f64; CORNERS] {
-        let x = if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 };
-        let y = if y.is_finite() { y.clamp(0.0, 1.0) } else { 0.5 };
+        let x = if x.is_finite() {
+            x.clamp(0.0, 1.0)
+        } else {
+            0.5
+        };
+        let y = if y.is_finite() {
+            y.clamp(0.0, 1.0)
+        } else {
+            0.5
+        };
         [(1.0 - x) * (1.0 - y), x * (1.0 - y), (1.0 - x) * y, x * y]
     }
 
@@ -443,7 +506,12 @@ impl EditModel {
     /// Continuous parameters interpolate bilinearly; stepped parameters take
     /// the value of the heaviest corner (ties resolve A, B, C, D).
     pub fn morph_values(&self, x: f64, y: f64) -> Option<ParamValues> {
-        let corners: Vec<&ParamValues> = self.state.corners.iter().filter_map(|c| c.as_ref()).collect();
+        let corners: Vec<&ParamValues> = self
+            .state
+            .corners
+            .iter()
+            .filter_map(|c| c.as_ref())
+            .collect();
         if corners.len() != CORNERS {
             return None;
         }
@@ -462,7 +530,9 @@ impl EditModel {
                 }
                 corners[best].get(d.id)
             } else {
-                (0..CORNERS).map(|k| w[k] * corners[k].get(d.id)).sum::<f64>()
+                (0..CORNERS)
+                    .map(|k| w[k] * corners[k].get(d.id))
+                    .sum::<f64>()
             };
             out.set(d.id, v);
         }
@@ -471,7 +541,11 @@ impl EditModel {
 
     /// Parameters a morph drag can change (unlocked, not bypass).
     pub fn morph_targets(&self) -> Vec<ParamId> {
-        DESCRIPTORS.iter().filter(|d| !self.state.locks[d.id.index()] && !d.is_bypass).map(|d| d.id).collect()
+        DESCRIPTORS
+            .iter()
+            .filter(|d| !self.state.locks[d.id.index()] && !d.is_bypass)
+            .map(|d| d.id)
+            .collect()
     }
 
     /// Starts a pad drag. Returns `false` (and does nothing) until all four
@@ -490,7 +564,9 @@ impl EditModel {
         if self.gesture.is_none() {
             return;
         }
-        let Some(target) = self.morph_values(x, y) else { return };
+        let Some(target) = self.morph_values(x, y) else {
+            return;
+        };
         self.state.xy = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
         for id in ParamId::ALL {
             self.gesture_set(id, target.get(id), sink);
@@ -504,10 +580,19 @@ impl EditModel {
 
     // ---- Undo / redo ------------------------------------------------------------------
 
-    fn replay(&mut self, entry: &HistoryEntry, forward: bool, sink: &mut dyn ParamSink) -> (usize, usize) {
+    fn replay(
+        &mut self,
+        entry: &HistoryEntry,
+        forward: bool,
+        sink: &mut dyn ParamSink,
+    ) -> (usize, usize) {
         let (mut applied, mut skipped) = (0, 0);
         for (id, before, after) in &entry.changes {
-            let (expect, target) = if forward { (*before, *after) } else { (*after, *before) };
+            let (expect, target) = if forward {
+                (*before, *after)
+            } else {
+                (*after, *before)
+            };
             // Defensive: `host_changed` already strips stale parameters, but
             // a value that is not where this entry left it is never
             // overwritten.
@@ -528,25 +613,37 @@ impl EditModel {
         if self.gesture.is_some() {
             self.end_gesture(sink);
         }
-        let Some(entry) = self.undo.pop_back() else { return UndoOutcome::Empty };
+        let Some(entry) = self.undo.pop_back() else {
+            return UndoOutcome::Empty;
+        };
         let (applied, skipped) = self.replay(&entry, false, sink);
         let label = entry.label.clone();
         self.redo.push(entry);
-        UndoOutcome::Applied { label, applied, skipped }
+        UndoOutcome::Applied {
+            label,
+            applied,
+            skipped,
+        }
     }
 
     pub fn redo(&mut self, sink: &mut dyn ParamSink) -> UndoOutcome {
         if self.gesture.is_some() {
             self.end_gesture(sink);
         }
-        let Some(entry) = self.redo.pop() else { return UndoOutcome::Empty };
+        let Some(entry) = self.redo.pop() else {
+            return UndoOutcome::Empty;
+        };
         let (applied, skipped) = self.replay(&entry, true, sink);
         let label = entry.label.clone();
         if self.undo.len() == HISTORY_LIMIT {
             self.undo.pop_front();
         }
         self.undo.push_back(entry);
-        UndoOutcome::Applied { label, applied, skipped }
+        UndoOutcome::Applied {
+            label,
+            applied,
+            skipped,
+        }
     }
 
     // ---- Host-originated changes ----------------------------------------------------------
@@ -555,7 +652,9 @@ impl EditModel {
     /// Updates the read-out, emits nothing back, and removes the parameter
     /// from local history so a later undo cannot fight the host.
     pub fn host_changed(&mut self, id: ParamId, normalized: f64) {
-        let Some(n) = id.desc().sanitize(normalized) else { return };
+        let Some(n) = id.desc().sanitize(normalized) else {
+            return;
+        };
         self.state.params.0[id.index()] = n;
         if let Some(g) = &mut self.gesture {
             // The host took over this parameter mid-gesture: stop tracking
@@ -615,21 +714,42 @@ mod tests {
         let (mut m, mut s) = model();
         let before = m.value(P::Decay);
         m.set_param("Decay", P::Decay, 0.9, &mut s);
-        assert_eq!(s.events, vec![SinkEvent::Begin(P::Decay), SinkEvent::Set(P::Decay, 0.9), SinkEvent::End(P::Decay)]);
+        assert_eq!(
+            s.events,
+            vec![
+                SinkEvent::Begin(P::Decay),
+                SinkEvent::Set(P::Decay, 0.9),
+                SinkEvent::End(P::Decay)
+            ]
+        );
         assert_eq!(m.undo_len(), 1);
         // A no-change edit opens and closes a gesture but records nothing.
         m.set_param("Decay", P::Decay, 0.9, &mut s);
         assert_eq!(m.undo_len(), 1);
         assert!(s.is_well_formed());
         s.events.clear();
-        assert_eq!(m.undo(&mut s), UndoOutcome::Applied { label: "Decay".into(), applied: 1, skipped: 0 });
+        assert_eq!(
+            m.undo(&mut s),
+            UndoOutcome::Applied {
+                label: "Decay".into(),
+                applied: 1,
+                skipped: 0
+            }
+        );
         assert_eq!(m.value(P::Decay), before);
         assert_eq!(s.events[1], SinkEvent::Set(P::Decay, before));
         assert!(m.can_redo());
         m.redo(&mut s);
         assert_eq!(m.value(P::Decay), 0.9);
         assert!(s.is_well_formed());
-        assert_eq!(m.undo(&mut RecordingSink::default()), UndoOutcome::Applied { label: "Decay".into(), applied: 1, skipped: 0 });
+        assert_eq!(
+            m.undo(&mut RecordingSink::default()),
+            UndoOutcome::Applied {
+                label: "Decay".into(),
+                applied: 1,
+                skipped: 0
+            }
+        );
         assert_eq!(m.undo(&mut s), UndoOutcome::Empty);
     }
 
@@ -647,7 +767,13 @@ mod tests {
         assert_eq!(m.undo_len(), 1);
         assert!(s.is_well_formed());
         assert_eq!(s.touched(), vec![P::Size]);
-        assert_eq!(s.events.iter().filter(|e| matches!(e, SinkEvent::Set(..))).count(), 20);
+        assert_eq!(
+            s.events
+                .iter()
+                .filter(|e| matches!(e, SinkEvent::Set(..)))
+                .count(),
+            20
+        );
         m.undo(&mut s);
         assert_eq!(m.value(P::Size), start);
     }
@@ -680,7 +806,11 @@ mod tests {
         let mut expect_changed = Vec::new();
         for id in P::ALL {
             if id == P::Bypass {
-                assert_eq!(m.value(id), 1.0, "bypass is the host's and must not be touched");
+                assert_eq!(
+                    m.value(id),
+                    1.0,
+                    "bypass is the host's and must not be touched"
+                );
                 continue;
             }
             assert_eq!(m.value(id), want.get(id), "{:?}", id);
@@ -749,7 +879,10 @@ mod tests {
             let before = *m.params();
             m.mutate(&mut s);
             let mode_changed = m.value(P::Mode) != before.get(P::Mode);
-            let d: f64 = P::ALL.iter().map(|id| (m.value(*id) - before.get(*id)).abs()).sum();
+            let d: f64 = P::ALL
+                .iter()
+                .map(|id| (m.value(*id) - before.get(*id)).abs())
+                .sum();
             (d, mode_changed)
         };
         let (low, low_mode) = dist(0.1);
@@ -809,7 +942,10 @@ mod tests {
         }
         s.events.clear();
         let locks = m.state().locks;
-        for (i, (x, y)) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].iter().enumerate() {
+        for (i, (x, y)) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
+            .iter()
+            .enumerate()
+        {
             let v = m.morph_values(*x, *y).unwrap();
             let want = corner_presets[i].values();
             for id in P::ALL {
@@ -842,13 +978,19 @@ mod tests {
         assert_eq!(m.morph_values(0.6, 0.6).unwrap().plain(P::Mode), 4.0);
         let w = EditModel::morph_weights(0.25, 0.75);
         assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-12);
-        assert_eq!(EditModel::morph_weights(f64::NAN, 2.0), [0.0, 0.0, 0.5, 0.5]);
+        assert_eq!(
+            EditModel::morph_weights(f64::NAN, 2.0),
+            [0.0, 0.0, 0.5, 0.5]
+        );
     }
 
     #[test]
     fn morph_drag_emits_constituent_gestures_and_one_undo_entry() {
         let (mut m, mut s) = model();
-        for (i, p) in [&FACTORY[0], &FACTORY[2], &FACTORY[4], &FACTORY[8]].iter().enumerate() {
+        for (i, p) in [&FACTORY[0], &FACTORY[2], &FACTORY[4], &FACTORY[8]]
+            .iter()
+            .enumerate()
+        {
             m.load_factory(p, &mut s);
             m.capture_corner(i);
         }
@@ -870,7 +1012,11 @@ mod tests {
             assert!(!m.is_locked(*id), "{:?} is locked", id);
         }
         // Begin/End are emitted for every target, Set only for those that moved.
-        let begins = s.events.iter().filter(|e| matches!(e, SinkEvent::Begin(_))).count();
+        let begins = s
+            .events
+            .iter()
+            .filter(|e| matches!(e, SinkEvent::Begin(_)))
+            .count();
         assert_eq!(begins, m.morph_targets().len());
         assert_eq!(*m.params(), m.morph_values(1.0, 0.3).unwrap());
         m.undo(&mut s);
@@ -887,12 +1033,19 @@ mod tests {
         s.events.clear();
 
         m.host_changed(P::Decay, 0.33);
-        assert!(s.events.is_empty(), "host changes must not echo gestures back");
+        assert!(
+            s.events.is_empty(),
+            "host changes must not echo gestures back"
+        );
         assert_eq!(m.value(P::Decay), 0.33);
         // The pure Decay entry is gone; the others no longer mention Decay.
         assert_eq!(m.undo_len(), entries - 1);
         while m.undo(&mut s) != UndoOutcome::Empty {}
-        assert_eq!(m.value(P::Decay), 0.33, "undo wrote an old value over host automation");
+        assert_eq!(
+            m.value(P::Decay),
+            0.33,
+            "undo wrote an old value over host automation"
+        );
         assert!(!s.touched().contains(&P::Decay));
         // Redo is clean too.
         while m.redo(&mut s) != UndoOutcome::Empty {}
@@ -930,7 +1083,10 @@ mod tests {
         let p = ParamValues::default().with(P::Decay, 3.0);
         m.host_restored_params(&p);
         assert_eq!(*m.params(), p);
-        assert!(m.corner_assigned(1), "component state must not drop controller-owned data");
+        assert!(
+            m.corner_assigned(1),
+            "component state must not drop controller-owned data"
+        );
         assert!(!m.can_undo());
     }
 

@@ -69,7 +69,14 @@ impl BandCoefs {
                 row[k] = om * om;
             }
         }
-        BandCoefs { g: [one_pole_coef(edges[0], sample_rate), one_pole_coef(edges[1], sample_rate), one_pole_coef(edges[2], sample_rate)], probe }
+        BandCoefs {
+            g: [
+                one_pole_coef(edges[0], sample_rate),
+                one_pole_coef(edges[1], sample_rate),
+                one_pole_coef(edges[2], sample_rate),
+            ],
+            probe,
+        }
     }
 }
 
@@ -84,7 +91,10 @@ pub struct BandGains {
 
 impl Default for BandGains {
     fn default() -> Self {
-        BandGains { top: 0.0, r: [0.0; 3] }
+        BandGains {
+            top: 0.0,
+            r: [0.0; 3],
+        }
     }
 }
 
@@ -98,9 +108,18 @@ impl BandGains {
     /// is probed and scaled down until it cannot exceed it: the filter is
     /// attenuation-only in every case.
     pub fn from_band_gains(g: [f32; 4], coefs: &BandCoefs) -> Self {
-        let g = [g[0].max(1e-6), g[1].max(1e-6), g[2].max(1e-6), g[3].max(1e-6)];
-        let mut out = BandGains { top: g[3], r: [g[2] / g[3] - 1.0, g[1] / g[2] - 1.0, g[0] / g[1] - 1.0] };
-        let monotonic = (g[0] >= g[1] && g[1] >= g[2] && g[2] >= g[3]) || (g[0] <= g[1] && g[1] <= g[2] && g[2] <= g[3]);
+        let g = [
+            g[0].max(1e-6),
+            g[1].max(1e-6),
+            g[2].max(1e-6),
+            g[3].max(1e-6),
+        ];
+        let mut out = BandGains {
+            top: g[3],
+            r: [g[2] / g[3] - 1.0, g[1] / g[2] - 1.0, g[0] / g[1] - 1.0],
+        };
+        let monotonic = (g[0] >= g[1] && g[1] >= g[2] && g[2] >= g[3])
+            || (g[0] <= g[1] && g[1] <= g[2] && g[2] <= g[3]);
         if !monotonic {
             let max = g[0].max(g[1]).max(g[2]).max(g[3]);
             let mut worst = 0.0f32;
@@ -159,7 +178,7 @@ pub struct SvfCoefs {
 
 impl Default for SvfCoefs {
     fn default() -> Self {
-        SvfCoefs::new(1000.0, 0.7071, 48_000.0)
+        SvfCoefs::new(1000.0, std::f32::consts::FRAC_1_SQRT_2, 48_000.0)
     }
 }
 
@@ -248,10 +267,12 @@ mod tests {
         let high = gain_at(18_000.0, fs, |x| f.process(x, &gains, &coefs));
         assert!((low - 0.5).abs() < 0.04, "{low}");
         assert!((high - 0.3).abs() < 0.04, "{high}");
-        for freq in [60.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16_000.0] {
+        for freq in [
+            60.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16_000.0,
+        ] {
             f.clear();
             let g = gain_at(freq, fs, |x| f.process(x, &gains, &coefs));
-            assert!(g <= 0.9 + 1e-3 && g >= 0.3 - 1e-3, "{freq} {g}");
+            assert!((0.3 - 1e-3..=0.9 + 1e-3).contains(&g), "{freq} {g}");
         }
     }
 
@@ -262,7 +283,11 @@ mod tests {
         let mut rng = Rng::new(11);
         for _ in 0..400 {
             // Alternate wide spreads with the narrow spreads of long decays.
-            let (lo, span) = if rng.uniform() < 0.5 { (0.05, 0.94) } else { (0.97, 0.0299) };
+            let (lo, span) = if rng.uniform() < 0.5 {
+                (0.05, 0.94)
+            } else {
+                (0.97, 0.0299)
+            };
             let g = [
                 lo + span * rng.uniform(),
                 lo + span * rng.uniform(),
@@ -288,7 +313,7 @@ mod tests {
     #[test]
     fn svf_lowpass_highpass_and_bandpass() {
         let fs = 48_000.0;
-        let c = SvfCoefs::new(1000.0, 0.7071, fs);
+        let c = SvfCoefs::new(1000.0, std::f32::consts::FRAC_1_SQRT_2, fs);
         let mut s = Svf::default();
         assert!((gain_at(50.0, fs, |x| s.lp(x, &c)) - 1.0).abs() < 0.01);
         s.clear();
@@ -309,7 +334,7 @@ mod tests {
     fn filters_survive_extreme_cutoffs() {
         for fs in [22_050.0f32, 48_000.0, 384_000.0] {
             for fc in [0.0f32, 1.0, 20_000.0, 1.0e9, f32::NAN] {
-                let c = SvfCoefs::new(fc, 0.7071, fs);
+                let c = SvfCoefs::new(fc, std::f32::consts::FRAC_1_SQRT_2, fs);
                 let g = one_pole_coef(fc, fs);
                 let mut s = Svf::default();
                 let mut o = OnePole::default();
